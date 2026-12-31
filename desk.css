@@ -353,3 +353,42 @@ body.original { display:block; overflow:auto; height:auto }
   #pending svg { display:none }
 }
 @media (prefers-reduced-motion: reduce) { #track { animation:none } }
+#gate { display:none }
+.locked > :not(#gate) { display:none !important }
+.locked #gate { display:flex; flex-direction:column; justify-content:center; align-items:center; gap:18px; padding:30px; text-align:center; position:fixed; inset:0; background:var(--bg); z-index:100 }
+#gate h1 { margin:0 }
+#gate p { max-width:45ch; line-height:1.55; color:var(--soft) }
+#libraryAction { justify-self:end; color:var(--hot) }
+.byline { color:var(--muted); margin-top:12px; font-size:15px; line-height:1.5; overflow-wrap:anywhere }
+.byline a { color:var(--hot) }
+#reader .hero { height:clamp(118px,min(13.5vw,23.2vh),310px) }
+#reader .brief p { white-space:pre-line; overflow-wrap:anywhere }
+#reader h1,.headline,.credit { overflow-wrap:anywhere }
+#reader .storyTop .credit { flex-wrap:wrap; row-gap:0 }
+.inboxTop { min-width:0 }
+#libraryAction[disabled] { opacity:.7 }
+@media (max-width:1250px) { #clock span { display:none } }
+@media (max-width:550px) { #libraryAction svg { display:none } .identity strong { font-size:18px } .modes button { padding:0 6px } }
+@media (max-width:390px) { .mast .identity img { display:none } }
+#nativeSearch { margin-left:auto; color:#ff976c; font-size:clamp(13px,.85vw,16px); gap:7px; padding:8px 10px; border-radius:8px }
+#nativeSearch:hover { background:#ff794510 }
+#nativeSearch svg:last-child { font-size:.85em }
+#nativeSearch:not([hidden]) + #search { margin-left:0 }
+#destinations { margin:20px 0 }
+#destinations > * { display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid var(--edge); padding:12px 4px; gap:14px }
+#destinations > div { opacity:.68 }
+#destinations small { display:block; margin-top:4px; color:var(--muted); font-size:14px; font-weight:400 }
+#destinations svg,#destinations a:hover { color:var(--hot) }
+@media (max-width:1140px) { #nativeSearch svg:last-child { display:none } #nativeSearch { padding:5px 2px } }
+@media (min-width:801px) and (max-width:960px) { #nativeSearch svg { display:none } .inboxTop h2 { font-size:22px } }
+@media (max-width:550px) { #logout { display:none } .identity img { display:none } }
+@media (max-width:350px) { .identity strong { display:none } .mast .identity img { display:block } }
+#undoBar { position:fixed; bottom:65px; right:var(--space); display:flex; gap:20px; align-items:center; padding:10px 18px; border-radius:12px; background:#262c36; border:1px solid #464e5e; box-shadow:0 8px 16px #0005; z-index:6 }
+#undoDelete { font-weight:680; color:var(--hot); padding:9px 0 }
+#delete:hover, .warning { color:var(--red) }
+#delete { margin-left:auto }
+#toggleRead { margin-left:0 }
+#tabs { justify-content:space-between; gap:8px }
+@media (max-width:1050px) { #tabs button { font-size:13px;gap:4px } #tabs button span { padding:2px 4px } }
+@media (min-width:551px) and (max-width:800px) { #tabs button { font-size:16px } }
+@media (max-width:350px), (min-width:801px) and (max-width:880px) { [data-tab=unread] span {display:none} #tabs { gap:4px } }

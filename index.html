@@ -8,35 +8,38 @@
   <title>StarRadar — Live Tech Desk</title>
   <link rel="icon" href="radar.svg">
   <link rel="apple-touch-icon" href="icon-192.png">
-  <link rel="manifest" href="desk.webmanifest">
+  <meta http-equiv="x-dns-prefetch-control" content="off">
+  <link rel="manifest" crossorigin="use-credentials" href="desk.webmanifest">
   <link rel="stylesheet" href="desk.css">
-  <script defer src="stories.js"></script>
+  <meta name="referrer" content="no-referrer">
   <script defer src="art.js"></script>
   <script defer src="desk.js"></script>
-  <script>
-    if (window.isSecureContext && location.protocol !== "file:" && "serviceWorker" in navigator) {
-      window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./sw.js", {scope: "./", updateViaCache: "none"})
-          .catch(() => console.warn("StarRadar could not register offline support."));
-      });
-    }
-  </script>
+  <script defer src="shelf.js"></script>
 </head>
-<body>
+<body class="locked">
+  <section id="gate" aria-label="Private desk">
+    <img src="radar.svg" width="54" alt="">
+    <h1>StarRadar</h1>
+    <p id="gateMessage">Checking your private desk…</p>
+    <button class="primary" id="unlock" hidden>Sign in</button>
+    <input type="file" id="pick" accept=".json,application/json" hidden>
+  </section>
   <header class="mast">
     <div class="identity"><img src="radar.svg" alt=""><strong>StarRadar</strong><span>Live Tech Desk</span></div>
     <div class="modes" role="group" aria-label="Desk mode">
       <button id="full" aria-pressed="true" title="Full desk (F)"><i data-icon="grid"></i>Full desk</button>
-      <button id="focus" aria-pressed="false" title="Urgent items and pending acknowledgments (F)"><i data-icon="focus"></i>Focus</button>
+      <button id="focus" aria-pressed="false" title="Priority items and pending acknowledgments (F)"><i data-icon="focus"></i>Focus</button>
     </div>
     <div class="utilities">
       <time id="clock"></time>
+      <button id="apps" class="ghost" title="Open other apps" aria-label="Open other apps"><i data-icon="grid"></i></button>
+      <button id="logout" class="ghost" title="Sign out" aria-label="Sign out"><i data-icon="logout"></i></button>
       <button id="screen" class="ghost" title="Enter full screen" aria-label="Enter full screen"><i data-icon="expand"></i></button>
       <button id="settings" class="ghost" title="Desk settings" aria-label="Desk settings"><i data-icon="gear"></i></button>
     </div>
   </header>
   <nav class="ticker" aria-label="Scrolling headlines">
-    <div class="on-air"><i data-icon="radio"></i>LIVE</div>
+    <div class="on-air"><i data-icon="radio"></i>FEED</div>
     <div id="belt"><div id="track"></div></div>
     <button class="ghost" id="pause" aria-pressed="false" aria-label="Pause ticker" title="Pause ticker (Space)"></button>
   </nav>
@@ -45,12 +48,12 @@
       <div class="feedTop">
         <div class="inboxTop">
           <h2 id="heading">Inbox</h2>
-          <button id="arrivals" hidden></button>
-          <button id="search" class="ghost" aria-label="Search headlines" title="Search headlines (/)"><i data-icon="search"></i></button>
+          <a id="nativeSearch" target="_blank" rel="noopener noreferrer" hidden title="Open the search app in a new tab"><i data-icon="spark"></i><span id="searchName">AI search</span><i data-icon="open"></i></a>
+          <button id="search" class="ghost" aria-label="Search headlines" title="Filter headlines (/)"><i data-icon="search"></i></button>
           <button id="filter" class="ghost" aria-label="Filter sources" title="Filter sources"><i data-icon="sliders"></i></button>
         </div>
         <div id="finder" hidden>
-          <input id="query" type="search" autocomplete="off" placeholder="Search headlines and sources" aria-label="Search headlines and sources">
+          <input id="query" type="search" spellcheck="false" autocomplete="off" placeholder="Filter by headline, source or collection" aria-label="Filter by headline, source or collection">
           <button class="ghost" title="Clear and close search" aria-label="Clear and close search" id="closeSearch"><i data-icon="x"></i></button>
         </div>
         <div id="tabs" role="group" aria-label="Filter inbox"></div>
@@ -61,7 +64,7 @@
   </main>
   <footer>
     <div class="status">
-      <span class="signal"></span><b>Demo feed</b><span class="spacer">·</span><button id="window"></button>
+      <span class="signal"></span><b id="kind">Private desk</b><span class="spacer">·</span><button id="window"></button>
     </div>
     <div class="hints">
       <span><kbd>↑</kbd><kbd>↓</kbd> Navigate</span>
@@ -69,8 +72,14 @@
       <span><kbd>F</kbd> Focus</span>
       <span><kbd>↵</kbd> Open original</span>
     </div>
-    <button id="pending"></button>
+    <button id="libraryAction"></button>
   </footer>
+  <dialog id="shortcuts" aria-labelledby="appsTitle">
+    <div class="dialogTitle"><h2 id="appsTitle">Your apps</h2><button aria-label="Close apps" class="ghost close"><i data-icon="x"></i></button></div>
+    <p>Open each app with its own sign-in. No search terms, articles or notes are sent.</p>
+    <div id="destinations"></div>
+    <p class="small">Shortcuts only. Task updates, agent actions and notifications are unavailable here.</p>
+  </dialog>
   <dialog id="preferences" aria-labelledby="prefTitle">
     <div class="dialogTitle"><h2 id="prefTitle">Desk settings</h2><button aria-label="Close settings" class="ghost close"><i data-icon="x"></i></button></div>
     <label class="setting" for="expiry">Rolling feed window
@@ -79,13 +88,12 @@
         <option value="48">48 hours</option><option value="168">7 days</option>
       </select>
     </label>
-    <p>Older items leave the feed. Keep saves a story’s title, source, summary, link and optional note in this browser until you remove it.</p>
+    <p>Older items leave the feed. Keep retains a story’s title, source, summary, link and optional note beyond that window. Removing a save here does not change the original source.</p>
     <label class="setting">Reduce motion<input id="reduced" type="checkbox"></label>
     <p id="reduceHint">Browse the ticker by scrolling sideways. The desk also follows your system motion preference.</p>
-    <h3>Demo feed</h3>
-    <p>Every story, alert and summary is fictional. Incoming samples wait above the inbox until you show them. Nothing is sent to a live service.</p>
-    <div class="buttons"><button class="primary" id="simulate">Simulate arrival</button><button class="secondary" id="reset">Restart demo</button></div>
-    <p class="small">Restart resets reading and acknowledgment progress. Your kept stories and preferences stay here.</p>
+    <h3>Private shelf</h3>
+    <p id="privacyInfo"></p>
+    <div class="buttons"><button class="secondary" id="lockDesk">Sign out</button></div>
   </dialog>
   <dialog id="sources" aria-labelledby="sourceTitle">
     <div class="dialogTitle"><h2 id="sourceTitle">Filter sources</h2><button class="ghost close" aria-label="Close filters"><i data-icon="x"></i></button></div>
@@ -94,9 +102,15 @@
   <dialog id="notes" aria-labelledby="noteTitle">
     <div class="dialogTitle"><h2 id="noteTitle">Add note</h2><button aria-label="Close note" class="ghost close"><i data-icon="x"></i></button></div>
     <p id="noteStory"></p>
-    <textarea id="noteText" aria-label="Your note" rows="5" placeholder="What do you want to remember?"></textarea>
-    <p>Saving keeps this story and note on this device beyond feed expiry. You can prepare a copy for your knowledge base from Kept.</p>
+    <textarea id="noteText" autocomplete="off" spellcheck="false" aria-label="Your note" rows="5" placeholder="What do you want to remember?"></textarea>
+    <p>Saving keeps this story and note beyond feed expiry. You can prepare a copy for your knowledge base from Kept.</p>
     <div class="buttons"><button id="saveNote" class="primary">Keep with note</button><button class="secondary close">Cancel</button></div>
+  </dialog>
+  <dialog id="deleteDialog" aria-labelledby="deleteTitle">
+    <div class="dialogTitle"><h2 id="deleteTitle">Delete from StarRadar?</h2></div>
+    <p id="deleteStory"></p>
+    <p>This removes the article and any saved note from Inbox and Kept. Future imports will skip it. Original sources and other apps stay untouched.</p>
+    <div class="buttons"><button class="secondary close" autofocus>Cancel</button><button class="primary" id="confirmDelete">Delete from StarRadar</button></div>
   </dialog>
   <dialog id="remove" aria-labelledby="removeTitle">
     <div class="dialogTitle"><h2 id="removeTitle">Remove from Kept?</h2></div>
@@ -106,9 +120,10 @@
   <dialog id="handoff" aria-labelledby="copyTitle">
     <div class="dialogTitle"><h2 id="copyTitle">Knowledge base preview</h2><button class="ghost close" aria-label="Close preview"><i data-icon="x"></i></button></div>
     <p>Local draft only. Nothing has been sent or synced.</p>
-    <textarea id="draft" aria-label="Draft for your knowledge base" rows="11" readonly></textarea>
+    <textarea id="draft" spellcheck="false" aria-label="Draft for your knowledge base" rows="11" readonly></textarea>
     <div class="buttons"><button class="primary" id="copy">Copy draft</button><button class="secondary close">Done</button></div>
   </dialog>
+  <div id="undoBar" hidden role="status"><span>Deleted from StarRadar</span><button id="undoDelete">Undo</button></div>
   <div id="toast" role="status" aria-live="polite"></div>
 </body>
 </html>

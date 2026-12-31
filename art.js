@@ -1,5 +1,7 @@
 // Original line icons and source marks. All paths and colors are local constants.
 const paths = {
+  trash: '<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>',
+  logout: '<path d="M10 3H4v18h6m-1-9h13m-5-5 5 5-5 5"/>',
   grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
   focus: '<path d="M3 9V5a2 2 0 0 1 2-2h4m6 0h4a2 2 0 0 1 2 2v4m0 6v4a2 2 0 0 1-2 2h-4m-6 0H5a2 2 0 0 1-2-2v-4"/><circle cx="12" cy="12" r="3.5"/>',
   expand: '<path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/>',
@@ -47,9 +49,8 @@ function timeLabel(timestamp) {
   return new Date(timestamp).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 }
 
-// An oscilloscope-style illustration for the remaining sample sources.
+// An oscilloscope-style illustration for source categories.
 function artwork(item) {
-  if (item.id === "a1") return '<img class="hero" src="aurora.webp" alt="Illustration of a graphite A1 accelerator on a circuit board with copper traces">';
   const color = {alert:"#ff5c60", shield:"#6caaff", hn:"#ff973e", orbit:"#c891ff", reddit:"#ff744d", code:"#48cdbd", cloud:"#54bbff", signal:"#82d68e", aurora:"#a59bff"}[item.icon];
   const seed = item.title.length;
   const curves = Array.from({length: 44}, (_, i) => {

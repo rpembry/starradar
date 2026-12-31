@@ -1,17 +1,32 @@
 {
-  "name": "StarRadar — Live Tech Desk",
+  "name": "StarRadar \u2014 Private Desk",
   "short_name": "StarRadar",
-  "description": "A technology reading desk with fictional headlines and alerts, a Focus view and local bookmarks.",
+  "description": "A personal technology inbox and reading shelf. Online owner access required.",
   "lang": "en",
   "display": "standalone",
   "background_color": "#101216",
   "theme_color": "#101216",
-  "id": "/starradar/",
+  "id": "/",
   "start_url": "./",
   "scope": "./",
   "icons": [
-    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
-    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
-    {"src": "maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ]
 }
