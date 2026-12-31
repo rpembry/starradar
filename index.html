@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101216">
+  <meta name="color-scheme" content="dark">
+  <title>StarRadar — Live Tech Desk</title>
+  <link rel="icon" href="radar.svg">
+  <link rel="manifest" href="desk.webmanifest">
+  <link rel="stylesheet" href="desk.css">
+  <script defer src="stories.js"></script>
+  <script defer src="art.js"></script>
+  <script defer src="desk.js"></script>
+</head>
+<body>
+  <header class="mast">
+    <div class="identity"><img src="radar.svg" alt=""><strong>StarRadar</strong><span>Live Tech Desk</span></div>
+    <div class="modes" role="group" aria-label="Desk mode">
+      <button id="full" aria-pressed="true" title="Full desk (F)"><i data-icon="grid"></i>Full desk</button>
+      <button id="focus" aria-pressed="false" title="Urgent items and pending acknowledgments (F)"><i data-icon="focus"></i>Focus</button>
+    </div>
+    <div class="utilities">
+      <time id="clock"></time>
+      <button id="screen" class="ghost" title="Enter full screen" aria-label="Enter full screen"><i data-icon="expand"></i></button>
+      <button id="settings" class="ghost" title="Desk settings" aria-label="Desk settings"><i data-icon="gear"></i></button>
+    </div>
+  </header>
+  <nav class="ticker" aria-label="Scrolling headlines">
+    <div class="on-air"><i data-icon="radio"></i>LIVE</div>
+    <div id="belt"><div id="track"></div></div>
+    <button class="ghost" id="pause" aria-pressed="false" aria-label="Pause ticker" title="Pause ticker (Space)"></button>
+  </nav>
+  <main>
+    <aside aria-label="Inbox">
+      <div class="feedTop">
+        <div class="inboxTop">
+          <h2 id="heading">Inbox</h2>
+          <button id="arrivals" hidden></button>
+          <button id="search" class="ghost" aria-label="Search headlines" title="Search headlines (/)"><i data-icon="search"></i></button>
+          <button id="filter" class="ghost" aria-label="Filter sources" title="Filter sources"><i data-icon="sliders"></i></button>
+        </div>
+        <div id="finder" hidden>
+          <input id="query" type="search" autocomplete="off" placeholder="Search headlines and sources" aria-label="Search headlines and sources">
+          <button class="ghost" title="Clear and close search" aria-label="Clear and close search" id="closeSearch"><i data-icon="x"></i></button>
+        </div>
+        <div id="tabs" role="group" aria-label="Filter inbox"></div>
+      </div>
+      <div id="feed" role="region" aria-label="Headlines" tabindex="0"></div>
+    </aside>
+    <section id="reader" aria-label="Selected story"></section>
+  </main>
+  <footer>
+    <div class="status">
+      <span class="signal"></span><b>Demo feed</b><span class="spacer">·</span><button id="window"></button>
+    </div>
+    <div class="hints">
+      <span><kbd>↑</kbd><kbd>↓</kbd> Navigate</span>
+      <span><kbd>K</kbd> Keep</span>
+      <span><kbd>F</kbd> Focus</span>
+      <span><kbd>↵</kbd> Open original</span>
+    </div>
+    <button id="pending"></button>
+  </footer>
+  <dialog id="preferences" aria-labelledby="prefTitle">
+    <div class="dialogTitle"><h2 id="prefTitle">Desk settings</h2><button aria-label="Close settings" class="ghost close"><i data-icon="x"></i></button></div>
+    <label class="setting" for="expiry">Rolling feed window
+      <select id="expiry">
+        <option value="1">1 hour</option><option value="6">6 hours</option><option value="24">24 hours</option>
+        <option value="48">48 hours</option><option value="168">7 days</option>
+      </select>
+    </label>
+    <p>Older items leave the feed. Keep saves a story’s title, source, summary, link and optional note in this browser until you remove it.</p>
+    <label class="setting">Reduce motion<input id="reduced" type="checkbox"></label>
+    <p id="reduceHint">Browse the ticker by scrolling sideways. The desk also follows your system motion preference.</p>
+    <h3>Demo feed</h3>
+    <p>Every story, alert and summary is fictional. Incoming samples wait above the inbox until you show them. Nothing is sent to a live service.</p>
+    <div class="buttons"><button class="primary" id="simulate">Simulate arrival</button><button class="secondary" id="reset">Restart demo</button></div>
+    <p class="small">Restart resets reading and acknowledgment progress. Your kept stories and preferences stay here.</p>
+  </dialog>
+  <dialog id="sources" aria-labelledby="sourceTitle">
+    <div class="dialogTitle"><h2 id="sourceTitle">Filter sources</h2><button class="ghost close" aria-label="Close filters"><i data-icon="x"></i></button></div>
+    <div id="sourceList"></div>
+  </dialog>
+  <dialog id="notes" aria-labelledby="noteTitle">
+    <div class="dialogTitle"><h2 id="noteTitle">Add note</h2><button aria-label="Close note" class="ghost close"><i data-icon="x"></i></button></div>
+    <p id="noteStory"></p>
+    <textarea id="noteText" aria-label="Your note" rows="5" placeholder="What do you want to remember?"></textarea>
+    <p>Saving keeps this story and note on this device beyond feed expiry. You can prepare a copy for your knowledge base from Kept.</p>
+    <div class="buttons"><button id="saveNote" class="primary">Keep with note</button><button class="secondary close">Cancel</button></div>
+  </dialog>
+  <dialog id="remove" aria-labelledby="removeTitle">
+    <div class="dialogTitle"><h2 id="removeTitle">Remove from Kept?</h2></div>
+    <p>Removing this story also deletes your saved note. The original feed window still applies.</p>
+    <div class="buttons"><button class="secondary close" autofocus>Cancel</button><button id="confirmRemove" class="primary">Remove story and note</button></div>
+  </dialog>
+  <dialog id="handoff" aria-labelledby="copyTitle">
+    <div class="dialogTitle"><h2 id="copyTitle">Knowledge base preview</h2><button class="ghost close" aria-label="Close preview"><i data-icon="x"></i></button></div>
+    <p>Local draft only. Nothing has been sent or synced.</p>
+    <textarea id="draft" aria-label="Draft for your knowledge base" rows="11" readonly></textarea>
+    <div class="buttons"><button class="primary" id="copy">Copy draft</button><button class="secondary close">Done</button></div>
+  </dialog>
+  <div id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

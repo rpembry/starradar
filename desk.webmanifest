@@ -1,0 +1,10 @@
+{
+  "name": "StarRadar — Live Tech Desk",
+  "short_name": "StarRadar",
+  "display": "standalone",
+  "background_color": "#101216",
+  "theme_color": "#101216",
+  "start_url": "./index.html",
+  "scope": "./",
+  "icons": [{"src": "radar.svg", "sizes": "any", "type": "image/svg+xml"}]
+}

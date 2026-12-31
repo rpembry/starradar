@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Sample original · StarRadar</title>
+  <link rel="icon" href="radar.svg">
+  <link rel="stylesheet" href="desk.css">
+</head>
+<body class="original">
+  <article>
+    <header class="identity"><img src="radar.svg" alt=""><strong>StarRadar</strong></header>
+    <p class="disclaimer">Fictional source page · Demo content only</p>
+    <div id="article"><h1>Sample unavailable</h1><p>Return to the desk and open a story from the feed.</p></div>
+  </article>
+  <script src="stories.js"></script>
+  <script src="art.js"></script>
+  <script>
+    const args = new URLSearchParams(location.search);
+    const story = [...stories,...incoming].find(s => s.id === args.get("story"));
+    if (story) {
+      document.title = story.title + " · Fictional sample";
+      const when = Number(args.get("date")) || Date.now();
+      document.getElementById("article").innerHTML = `
+      <div class="credit">${mark(story.icon)}<strong>${escapeText(story.source)}</strong> · ${dateLabel(when)}</div>
+      <h1>${escapeText(story.title)}</h1>
+      ${artwork(story)}
+      ${[story.summary,...story.detail.split("\n\n")].map(p => "<p>"+escapeText(p)+"</p>").join("")}`;
+    }
+  </script>
+</body>
+</html>
