@@ -7,11 +7,20 @@
   <meta name="color-scheme" content="dark">
   <title>StarRadar — Live Tech Desk</title>
   <link rel="icon" href="radar.svg">
+  <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="manifest" href="desk.webmanifest">
   <link rel="stylesheet" href="desk.css">
   <script defer src="stories.js"></script>
   <script defer src="art.js"></script>
   <script defer src="desk.js"></script>
+  <script>
+    if (window.isSecureContext && location.protocol !== "file:" && "serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js", {scope: "./", updateViaCache: "none"})
+          .catch(() => console.warn("StarRadar could not register offline support."));
+      });
+    }
+  </script>
 </head>
 <body>
   <header class="mast">
