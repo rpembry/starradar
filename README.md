@@ -54,6 +54,10 @@ The supplied adapter reads GitHub and AWS announcements, Ubuntu security notices
 
 The private server maintains one versioned file. Read and write operations prune expired Inbox items after seven days and discard expired undo contents. Deletion markers retain only the canonical ID and deletion timestamp. Responses omit these markers and save receipt indexes. Concurrent writes use revision checks, a file lock and atomic replacement. Protect the file and its backups as private data.
 
+## UI releases
+
+The footer beside Refresh identifies the running interface. Refresh updates the reading shelf. Reload the app to load a new build. Set the release number in `stamp_ui.py` when cutting a numbered release. After every change to a browser asset, run `python -B stamp_ui.py` followed by `python -B -m unittest`. Commit the stamped files together. The build suffix comes from the served UI files. Changes to a shelf, environment, clock or unrelated source file do not affect it.
+
 ## Controls
 
 Arrow keys navigate. Enter opens the original in a new tab. K toggles Keep. F switches Focus. Space pauses the ticker and / filters headlines. External articles open without a referrer. Their publishers can still observe visits.

@@ -18,3 +18,5 @@
 !/test_server.py
 !/test_catalog.py
 !/requirements.txt
+!/stamp_ui.py
+!/test_ui.py

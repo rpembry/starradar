@@ -358,7 +358,19 @@ body.original { display:block; overflow:auto; height:auto }
 .locked #gate { display:flex; flex-direction:column; justify-content:center; align-items:center; gap:18px; padding:30px; text-align:center; position:fixed; inset:0; background:var(--bg); z-index:100 }
 #gate h1 { margin:0 }
 #gate p { max-width:45ch; line-height:1.55; color:var(--soft) }
-#libraryAction { justify-self:end; color:var(--hot) }
+.deskBuild { display:flex; align-items:center; justify-self:end; gap:16px; white-space:nowrap }
+#buildVersion { font:500 clamp(12px,.75vw,15px)/1.3 ui-monospace,monospace; color:#b2bac7; user-select:all }
+#libraryAction { color:var(--hot) }
+@media (max-width:1220px) {
+  .deskBuild { gap:10px }
+  .hints span:last-child { display:none }
+}
+@media (max-width:950px) { .hints span:first-child { display:none } }
+@media (max-width:440px) { .status #kind, .status .spacer { display:none } }
+@media (max-width:360px) {
+  .deskBuild { gap:7px }
+  .status .signal { display:none }
+}
 .byline { color:var(--muted); margin-top:12px; font-size:15px; line-height:1.5; overflow-wrap:anywhere }
 .byline a { color:var(--hot) }
 #reader .hero { height:clamp(118px,min(13.5vw,23.2vh),310px) }
