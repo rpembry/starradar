@@ -5,6 +5,7 @@ This branch contains the application code for a single-owner reading desk. The d
 Use the desktop view to read and filter headlines without losing your place. On a phone, tap a headline to open the reader. The ticker can be paused. Reduced motion follows the system preference or the setting in the desk.
 
 - **Inbox** shows arrivals within a rolling window. The default is 48 hours. The longest option is seven days. A backfill uses the time of import for arrivals and preserves known publication and collection dates separately.
+- **Threads** groups project updates by project and other explicitly linked entries by source and thread ID. **All** stays the default. Select **View thread** from an entry, or choose **Threads** to browse. Each timeline shows the newest revisions first. A search opens a matching entry in context. The feed window still applies, and older kept entries stay visible. Keep, notes, read status, Delete and Undo apply to just the selected entry.
 - **Focus** shows priority items. The built-in adapter flags Ubuntu security notices for review. Private notifications and agent execution are disconnected.
 - **Keep** retains a title, link, source, summary and optional note. A handoff produces a draft for manual copying.
 - **Delete** removes an article from both views. Confirm first, then use Undo within 30 seconds. After that, a deletion marker prevents the same canonical article from returning. No external source is modified.
@@ -70,9 +71,9 @@ The MCP `tools/list` response supplies the JSON schemas. Inputs are closed objec
 
 | Tool | Inputs | Result |
 | --- | --- | --- |
-| `publish_entry` | Required `type`, `title`, `summary`, `source`, `url`, `published_at`, `idempotency_key`. Optional `source_revision` except for projects. | `id` and `status` of `created`, `duplicate` or `suppressed` |
+| `publish_entry` | Required `type`, `title`, `summary`, `source`, `url`, `published_at`, `idempotency_key`. Projects require `source_revision`. Messages and articles may include `source_revision` and `thread_id`. | `id` and `status` of `created`, `duplicate` or `suppressed` |
 | `get_entry` | Required `id` of 64 lowercase hex characters | One retained entry or an unavailable error |
-| `list_entries` | Optional `type`, `source`, `view`, `since`, `limit`, `cursor` | `entries` and `next_cursor` or null |
+| `list_entries` | Optional `type`, `source`, `thread_id`, `view`, `since`, `limit`, `cursor` | `entries` and `next_cursor` or null |
 | `search_entries` | Required `query` up to 160 characters plus the list filters | Same page format, with literal case-insensitive matching |
 
 A single-line entry has a title of up to 160 characters, summary of 480, source of 80 and HTTPS link of 2048. Use an ISO timestamp with seconds and a zone. The agent supplies a stable key per source (up to 200 characters) and can include a revision (up to 96). Keys and revisions use letters, digits, dots, underscores, colons or hyphens. Submit only approved links without credentials. The server never fetches them.
@@ -80,6 +81,12 @@ A single-line entry has a title of up to 160 characters, summary of 480, source 
 - A `project_update` requires source `Projects`, a full 40-character lowercase Git SHA as `source_revision`, and key `projects:<child>:<sha>`. Use the exact configured host and `/child/` or `/child/page/` with an optional section fragment. The publisher must verify the page, anchor and release before calling. Distinct revisions can link to the same page.
 - A `message` uses its source and key to identify one update. Retry the original payload. Reusing a message or project key for different content produces a conflict.
 - An `article` shares canonical URL identity with feed imports. Reposting an existing URL preserves the original entry. Delete markers and expired publication receipts prevent replay. Only opaque receipt identifiers survive expiry.
+
+### Thread identity
+
+Project updates derive their thread ID from the child path, including existing releases. Omit `thread_id` when publishing them. For related messages or articles, send the same `source` and `thread_id` with a new `idempotency_key` for each distinct entry. Thread IDs are case-sensitive, with 1–96 letters, digits, dots, underscores, colons or hyphens. An existing entry cannot be moved by replaying it. Entries without a thread remain available individually.
+
+Read results include `thread_id` or null. Combine `source` and `thread_id` in `list_entries` or `search_entries` to select one thread. The browser shows related entries that are still available in the active feed window or Kept. Choosing a thread does not mark its other entries read.
 
 For an automated project publisher, add `--deliver-project` to the projects command and pass one JSON object on standard input. It starts a publication-only MCP child and returns the verified receipt. Keep an undelivered record in private storage and retry with the same key. Never rerun a deployment to retry delivery.
 

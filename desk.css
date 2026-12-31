@@ -404,3 +404,69 @@ body.original { display:block; overflow:auto; height:auto }
 @media (max-width:1050px) { #tabs button { font-size:13px;gap:4px } #tabs button span { padding:2px 4px } }
 @media (min-width:551px) and (max-width:800px) { #tabs button { font-size:16px } }
 @media (max-width:350px), (min-width:801px) and (max-width:880px) { [data-tab=unread] span {display:none} #tabs { gap:4px } }
+
+/* Keep the five filters together at narrow sidebar widths. */
+.feedTop { container-type:inline-size }
+#tabs { gap:5px }
+#tabs button { white-space:nowrap }
+@container (max-width:540px) {
+  #tabs button { font-size:14px; gap:5px }
+  #tabs button span { padding:2px 5px }
+  #tabs svg { display:none }
+}
+@container (max-width:430px) {
+  #tabs button { font-size:13px }
+  #tabs [data-tab="unread"] span { display:none }
+}
+@container (max-width:375px) {
+  #tabs [data-tab="all"] span, #tabs [data-tab="kept"] span { display:none }
+}
+@container (max-width:320px) {
+  #tabs [data-tab="threads"] span { display:none }
+  #tabs button { font-size:12px }
+}
+.threadRow .headline { margin-top:3px }
+.excerpt { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden;
+  font-weight:400; font-size:clamp(14px,.89vw,18px); color:var(--soft); line-height:1.44;
+  overflow-wrap:anywhere; margin-top:5px }
+.threadMeta, .threadTitle, .timeline h3 { display:flex; align-items:center; gap:9px; color:var(--muted) }
+.threadMeta { margin-top:11px; font-size:clamp(13px,.8vw,16px); line-height:1.35 }
+.threadMeta b, .unreadTag { color:#ff996f; font-size:.94em; font-weight:550 }
+.threadMeta b::before { content:"·"; margin-right:9px; color:var(--muted) }
+.threadTitle { margin-top:clamp(25px,4.2vh,54px); font-size:clamp(15px,1.05vw,21px) }
+.threadTitle strong { font-weight:600; color:#c6bcff; overflow-wrap:anywhere }
+.threadTitle svg { color:#b4a5ff }
+.threadTitle span { white-space:nowrap; font-size:.9em }
+.threadTitle span::before { content:"·"; margin-right:9px }
+.threadTitle + h1 { margin-top:12px }
+.timeline { margin-top:clamp(24px,4vh,55px); border-top:1px solid var(--edge); padding-top:24px }
+.timeline h3 { justify-content:space-between; color:var(--text); font-size:clamp(17px,1.12vw,22px); margin-bottom:12px }
+.timeline h3 span, .timeline time { color:var(--muted); font-weight:450; font-size:clamp(13px,.8vw,16px) }
+.timeline button { display:flex; align-items:baseline; width:100%; position:relative; text-align:left;
+  padding:16px 17px 16px 42px; border-radius:10px; gap:12px; font-size:clamp(16px,1vw,20px); line-height:1.4 }
+.timeline button:hover { background:#ffffff09 }
+.timeline button[aria-current=true] { background:#ff794512; color:#ff986c }
+.timeline button::before, .timeline button::after { position:absolute; content:""; left:18px; background:#424650 }
+.timeline button::before { width:2px; height:100%; top:0 }
+.timeline button:first-of-type::before { top:26px; height:calc(100% - 26px) }
+.timeline button:last-child::before { height:26px }
+.timeline button::after { top:22px; left:14px; border-radius:50%; width:10px; height:10px; box-shadow:0 0 0 4px #181b20 }
+.timeline button[aria-current=true]::after, .timeline button:not(.read)::after { background:var(--hot) }
+.timeline button[aria-current=true]::after { box-shadow:0 0 0 4px #532f22 }
+.timeline button svg { width:1em; height:1em; fill:var(--hot); color:var(--hot); align-self:center }
+.timelineText { flex:1; min-width:0; overflow-wrap:anywhere }
+.timelineText strong { font-weight:570 }
+.timelineText .excerpt { color:#aeb6c4; -webkit-line-clamp:1 }
+.timeline time { white-space:nowrap }
+@media (max-width:1140px) {
+  .timeline button { flex-wrap:wrap; padding:13px 10px 13px 37px; gap:6px 12px; justify-content:flex-start }
+  .timelineText { flex:0 0 100% }
+  .timeline button::after { top:19px }
+  .timeline button:first-of-type::before { top:24px; height:calc(100% - 24px) }
+  .timeline button:last-child::before { height:24px }
+  .timeline .unreadTag { font-size:13px }
+}
+@media (max-width:317px) {
+  #nativeSearch svg { display:none }
+  .inboxTop { gap:4px }
+}

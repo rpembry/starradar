@@ -26,7 +26,7 @@ const reader = $("#reader");
 const motion = matchMedia("(prefers-reduced-motion: reduce)");
 const small = matchMedia("(max-width: 800px)");
 let catalog = [];
-let live = [], rows = [], active, tickerKey, noteFor, editTarget;
+let live = [], rows = [], threads = [], active, tickerKey, noteFor, editTarget;
 let rendered = 0;
 function rememberEdit() {
   editTarget = {id: active.id, revision: documentData.revision};
@@ -61,27 +61,67 @@ function matches(story) {
   const v = here();
   if (v.source && v.source !== story.source) return false;
   const query = v.query.trim().toLowerCase();
-  return !query || [story.title,story.source,story.category,story.provenance,story.summary,story.sourceRevision,story.entryType]
+  return !query || [story.title,story.source,story.category,story.provenance,story.summary,story.sourceRevision,story.entryType,story.threadId]
     .some(field => field && field.toLowerCase().includes(query));
 }
+const threaded = () => here().tab === "threads";
+const threadDate = s => s.publishedAt ? Date.parse(s.publishedAt) : s.when;
+const threadKey = s => JSON.stringify([s.source.toLowerCase(),s.threadId]);
+function groupThreads() {
+  // Include older saves for context, without retaining anything past its ordinary lifetime.
+  const groups = new Map();
+  const members = live.filter(s => s.threadId);
+  const included = new Set(members.map(s => s.id));
+  for (const s of Object.values(kept)) if (s.threadId && !included.has(s.id)) members.push(s);
+  members.sort((a,b) => threadDate(b)-threadDate(a) || b.when-a.when);
+  for (const s of members) {
+    const key = threadKey(s);
+    if (!groups.has(key)) {
+      let label = s.threadId;
+      if (s.entryType === "project_update") {
+        const divider = s.title.lastIndexOf(" · ");
+        label = divider > 0 ? s.title.slice(0,divider) : s.threadId.replaceAll("-"," ").replace(/^./, c => c.toUpperCase());
+      }
+      groups.set(key,{key,label,head:s,items:[]});
+    }
+    groups.get(key).items.push(s);
+  }
+  // Find a matching revision, then show it in the context of the whole thread.
+  const found = [];
+  for (const group of groups.values()) {
+    group.match = group.items.find(matches);
+    if (group.match) found.push(group);
+  }
+  return found;
+}
+const selectedGroup = () => active && threads.find(group => group.key === threadKey(active));
+const feedRows = () => threaded() ? threads : rows;
+const entryCount = n => n === 1 ? "1 entry" : n+" entries";
 function renderList() {
   const v = here();
   const base = (focusMode() ? live.filter(priority) : live).filter(matches);
+  const groups = focusMode() ? [] : groupThreads();
   const tabs = focusMode() ? [
     ["all","Priority",base], ["ack","Needs ack",base.filter(waiting)], ["urgent","Advisories",base.filter(s => s.urgent)]
   ] : [
     ["all","All",base], ["unread","Unread",base.filter(s => !seen(s) || s.id===v.id)],
-    ["alerts","Priority",base.filter(alertItem)], ["kept","Kept",orderedKept().filter(matches)]
+    ["alerts","Priority",base.filter(alertItem)], ["threads","Threads",groups], ["kept","Kept",orderedKept().filter(matches)]
   ];
-  rows = tabs.find(tab => tab[0] === v.tab)[2];
-  active = rows.find(item => item.id === v.id) || rows[0];
+  const prior = active;
+  threads = threaded() ? groups : [];
+  rows = threaded() ? threads.flatMap(group => group.items) : tabs.find(tab => tab[0] === v.tab)[2];
+  active = rows.find(item => item.id === v.id);
+  if (!active && threaded() && prior?.id === v.id && prior.threadId) {
+    active = threads.find(group => group.key === threadKey(prior))?.match;
+  }
+  active ??= threads[0]?.match || rows[0];
   if (v.id !== active?.id) { v.article = 0; v.top = 0; }
   v.id = active?.id ?? null;
   const inView = !small.matches || document.body.classList.contains("reading");
   if (active && inView && !seen(active) && state.markedUnread !== active.id) state.read.push(active.id);
   $("#tabs").innerHTML = tabs.map(([key,name,list]) => {
     const count = key === "unread" ? list.filter(s => !seen(s)).length : list.length;
-    return `<button data-tab="${key}" aria-pressed="${key===v.tab}">${key==="kept"?icon("bookmark"):""}${name}${key==="all" || key==="unread" || key==="kept" || (focusMode() && key==="ack") ? `<span>${count}</span>` : ""}</button>`;
+    return `<button data-tab="${key}" aria-pressed="${key===v.tab}">${key==="kept"?icon("bookmark"):""}${name}${key==="all" || key==="unread" || key==="threads" || key==="kept" || (focusMode() && key==="ack") ? `<span>${count}</span>` : ""}</button>`;
   }).join("");
   $("#heading").textContent = focusMode() ? "Focus" : "Inbox";
   $("#finder").hidden = !v.searching;
@@ -90,13 +130,31 @@ function renderList() {
   $("#filter").title = v.source ? "Showing " + v.source : "Filter sources";
   $("#full").setAttribute("aria-pressed", !focusMode());
   $("#focus").setAttribute("aria-pressed", focusMode());
-  const end = Math.min(rows.length, Math.max(60, rows.indexOf(active)+30, Math.ceil(v.top / 60)+35));
-  rendered = end;
-  feed.innerHTML = listMarkup(rows.slice(0,end)) || emptyList(v);
+  const list = feedRows();
+  const selected = threaded() ? selectedGroup() : active;
+  rendered = Math.min(list.length, Math.max(60, list.indexOf(selected)+30, Math.ceil(v.top / 60)+35));
+  feed.innerHTML = listMarkup(list.slice(0,rendered)) || emptyList(v);
   feed.scrollTop = v.top;
   $("#window").textContent = (prefs.expiry===168 ? "7d" : prefs.expiry+"h")+" window";
 }
+function threadRow(group) {
+  const {head,match,items,label} = group;
+  const unread = items.filter(s => !seen(s)).length;
+  const current = group.key === threadKey(active);
+  return `<button class="row threadRow ${unread?"":"read"}" aria-current="${current}" data-id="${match.id}">
+    <span class="dot" aria-hidden="true"></span>${mark(head.icon)}
+    <span class="rowCopy">
+      <span class="rowTop"><span class="source">${escapeText(head.source)}</span>
+        <time data-when="${threadDate(head)}">${age(threadDate(head))}</time>
+      </span>
+      <span class="headline">${escapeText(label)}</span>
+      <span class="excerpt">${escapeText(match.entryType==="project_update"?match.summary:match.title)}</span>
+      <span class="threadMeta">${icon("thread")}${entryCount(items.length)}${unread?`<b>${unread} unread</b>`:""}</span>
+    </span>
+  </button>`;
+}
 function listMarkup(subset) {
+  if (threaded()) return subset.map(threadRow).join("");
   const v = here();
   return subset.map(s => `<button class="row ${seen(s)?"read":""}" aria-current="${v.id === s.id}" data-id="${s.id}">
     <span class="dot" aria-label="${seen(s)?"Read":"Unread"}"></span>
@@ -111,11 +169,14 @@ function listMarkup(subset) {
   </button>`).join("");
 }
 feed.addEventListener("scroll",()=>{
-  if (rendered >= rows.length || feed.scrollHeight-feed.clientHeight-feed.scrollTop>900) return;
-  feed.insertAdjacentHTML("beforeend",listMarkup(rows.slice(rendered,rendered+60)));
-  rendered=Math.min(rendered+60,rows.length);
+  const list = feedRows();
+  if (rendered >= list.length || feed.scrollHeight-feed.clientHeight-feed.scrollTop>900) return;
+  feed.insertAdjacentHTML("beforeend",listMarkup(list.slice(rendered,rendered+60)));
+  rendered=Math.min(rendered+60,list.length);
 });
 function emptyList(v) {
+  if (threaded() && !v.query && !v.source) return `<div class="empty">${icon("thread")}<h3>No threads yet</h3>
+    <p>Project updates and entries that share a thread will appear here. Keep an entry to see it after the feed window closes.</p></div>`;
   return `<div class="empty">${icon(v.tab==="kept"?"bookmark":"check")}<h3>${v.source || v.query ? "No matches" : v.tab==="kept"?"No kept stories":v.tab==="unread"?"All caught up":"Nothing pending"}</h3>
     <p>${v.source || v.query ? '<button class="secondary" id="clear">Clear filters</button>' : v.tab==="kept"?"Choose Keep in the reader to save a story beyond the feed window." : focusMode() ? "No priority items in this window. Private notifications are disconnected." : "Refresh your sources or choose a longer window."}</p></div>`;
 }
@@ -123,6 +184,21 @@ function revisionCredit(revision) {
   if (!revision) return "";
   const label = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(revision) ? revision.slice(0,8) : revision;
   return ` · Revision <code title="${escapeText(revision)}">${escapeText(label)}</code>`;
+}
+function timeline(group) {
+  if (!group || group.items.length < 2) return "";
+  return `<section class="timeline" aria-label="Thread entries">
+    <h3>In this thread <span>Newest first</span></h3>
+    ${group.items.map(s => `<button data-entry="${s.id}" aria-current="${s===active}" class="${seen(s)?"read":""}">
+      <span class="timelineText">
+        <strong>${escapeText(s.title)}</strong>
+        ${s===active?"":`<span class="excerpt">${escapeText(s.summary)}</span>`}
+      </span>
+      ${kept[s.id]?icon("bookmark"):""}
+      <time>${dateLabel(threadDate(s))} · ${timeLabel(threadDate(s))}</time>
+      ${seen(s)?"":'<span class="unreadTag">Unread</span>'}
+    </button>`).join("")}
+  </section>`;
 }
 function showStory() {
   const s = active;
@@ -133,6 +209,7 @@ function showStory() {
       <button id="return" class="secondary">Back to inbox</button></div>`;
     return;
   }
+  const group = selectedGroup();
   const saved = kept[s.id];
   const at = rows.indexOf(s);
   const project = s.entryType === "project_update";
@@ -152,8 +229,9 @@ function showStory() {
         <button class="ghost" aria-label="Next item" title="Next item (↓)" id="next" ${at===rows.length-1?"disabled":""}>${icon("next")}</button>
       </div>
     </div>
+    ${group?`<div class="threadTitle">${icon("thread")}<strong>${escapeText(group.label)}</strong><span>${entryCount(group.items.length)}</span></div>`:""}
     <h1>${escapeText(s.title)}</h1>
-    ${artwork(s)}
+    ${group?"":artwork(s)}
     <div class="brief">
       <div class="caption">${icon(project ? "aurora" : message ? "radio" : "spark")} ${caption} ${flag(s)}</div>
       <p>${escapeText(s.summary)}</p>
@@ -165,10 +243,12 @@ function showStory() {
       <button class="secondary" id="keep" aria-pressed="${!!saved}" title="Keep title, source, summary and note beyond feed expiry (K)">${icon("bookmark")}${saved?"Kept":"Keep"}</button>
       <button class="plain" id="note">${icon("note")}${saved?.note?"Edit note":"Add note"}</button>
       ${saved?`<button class="plain" id="export" title="Preview a knowledge base handoff">${icon("send")}Handoff</button>`:""}
+      ${!group && !focusMode() && s.threadId?`<button class="secondary" id="openThread">${icon("thread")}View thread</button>`:""}
       <button class="ghost" id="delete" title="Delete from StarRadar" aria-label="Delete from StarRadar">${icon("trash")}</button>
       <button class="ghost" id="toggleRead" aria-label="Mark as ${seen(s)?"unread":"read"}" title="Mark as ${seen(s)?"unread":"read"}">${icon(seen(s)?"unread":"check")}</button>
     </div>
     ${saved?.note ? `<div class="savedNote"><b>My note</b><p>${escapeText(saved.note)}</p></div>` : ""}
+    ${timeline(group)}
   </article>`;
   reader.scrollTop = here().article;
 }
@@ -243,10 +323,18 @@ function changeMode(mode) {
   document.body.classList.remove("reading");
   update();
 }
-function selectTab(tab) {
-  Object.assign(here(), {tab, id:null, top:0, article:0});
-  document.body.classList.remove("reading");
+function selectTab(tab, selectedId=null) {
+  const v = here();
+  snapshot();
+  if (tab==="threads" && !threaded()) {
+    v.previous = {tab:v.tab, id:v.id, top:v.top, article:v.article, source:v.source, query:v.query};
+  }
+  const restore = threaded() && v.previous?.tab===tab && v.previous.query===v.query && v.previous.source===v.source;
+  Object.assign(v, restore ? v.previous : {tab, id:selectedId, top:0, article:0});
+  if (tab!=="threads") delete v.previous;
+  document.body.classList.toggle("reading", !!selectedId);
   update();
+  if (selectedId) $('.row[aria-current="true"]')?.scrollIntoView({block:"nearest"});
 }
 function inbox() {
   state.mode = "full";
@@ -319,11 +407,14 @@ $("#closeSearch").onclick = () => {
 };
 $("#query").oninput = event => {
   here().query = event.target.value;
+  if (threaded()) here().id = null;
   here().top = 0;
   update();
 };
 $("#filter").onclick = () => {
-  const names = new Set([...(focusMode()?live.filter(priority):live),...(!focusMode()?orderedKept():[])].map(s=>s.source));
+  const pool = focusMode() ? live.filter(priority) : [...live,...orderedKept()];
+  const names = new Set(pool.filter(s => !threaded() || s.threadId).map(s=>s.source));
+  if (here().source) names.add(here().source);
   $("#sourceList").innerHTML = ["", ...names].map(name =>
     `<button data-source="${escapeText(name)}" aria-pressed="${here().source === name}">${escapeText(name||"All sources")}${here().source===name?icon("check"):""}</button>`
   ).join("");
@@ -360,7 +451,14 @@ feed.onclick = e => {
 reader.onclick = e => {
   const button = e.target.closest("button");
   if (!button) return;
+  if (button.dataset.entry) {
+    choose(button.dataset.entry,true);
+    $("#reader h1").setAttribute("tabindex","-1");
+    $("#reader h1").focus({preventScroll:true});
+    return;
+  }
   switch (button.id) {
+    case "openThread": selectTab("threads",active.id); break;
     case "back": document.body.classList.remove("reading"); break;
     case "return": inbox(); break;
     case "prev": navigate(-1); break;
@@ -378,6 +476,12 @@ reader.onclick = e => {
       if (seen(active)) state.read = state.read.filter(key => key!==id);
       else state.read.push(id);
       state.markedUnread = seen(active) ? null : id;
+      if (threaded()) {
+        snapshot();
+        update();
+        toast(seen(active)?"Marked as read.":"Marked as unread.");
+        break;
+      }
       const current = $('.row[aria-current="true"]');
       current.classList.toggle("read",seen(active));
       current.querySelector(".dot").setAttribute("aria-label", seen(active)?"Read":"Unread");

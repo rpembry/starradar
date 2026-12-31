@@ -28,6 +28,12 @@ def update(slug="optics", rev="a"):
                 idempotency_key=f"projects:{slug}:" + rev * 40)
 
 
+def post(name, kind="message", source="Lab", **kwargs):
+    return dict(type=kind, title="Optics lab", summary="Check the focus distance.",
+                source=source, published_at=server.utcnow().isoformat(),
+                url=f"https://example.com/optics/{name}/", idempotency_key=name, **kwargs)
+
+
 def setup(test):
     tmp = tempfile.TemporaryDirectory()
     test.addCleanup(tmp.cleanup)
@@ -170,6 +176,59 @@ class Entries(unittest.TestCase):
             with self.assertRaises(entries.EntryError):
                 self.call("list_entries", **params)
 
+    def test_validated_threads_are_stable_and_source_scoped(self):
+        for bad in (None, "", 1, "space here", "x/y", "t\n", "x" * 97, "é"):
+            with self.assertRaises(entries.EntryError):
+                self.call(**post("note", thread_id=bad))
+            with self.assertRaises(entries.EntryError):
+                self.call("list_entries", thread_id=bad)
+        thread = "Test:1.-_" + "a" * 87
+        note = post("note", thread_id=thread)
+        article = post("result", "article", thread_id=thread)
+        ids = {self.call(**args)["id"] for args in (note, article)}
+        self.call(**post("note", source="Other", thread_id=thread))
+        plain = self.call(**post("untagged"))
+        before = self.path.read_bytes()
+        for args in (note, article):
+            self.assertEqual(self.call(**args)["status"], "duplicate")
+            for changed in (dict(args, thread_id="other"),
+                            {k: v for k, v in args.items() if k != "thread_id"}):
+                with self.assertRaises(entries.EntryError):
+                    self.call(**changed)
+        with self.assertRaises(entries.EntryError):
+            self.call(**dict(article, source="Other"))
+        with self.assertRaises(entries.EntryError):
+            self.call(**post("untagged", thread_id=thread))
+        self.assertEqual(before, self.path.read_bytes())
+        self.assertNotIn("threadId", server.read_shelf(self.path)["items"][-1])
+        self.assertIsNone(self.call("get_entry", id=plain["id"])["thread_id"])
+        for tool, params in [("list_entries", {}), ("search_entries", {"query": "focus"})]:
+            self.assertEqual(len(self.call(tool, thread_id=thread, **params)["entries"]), 3)
+            self.assertFalse(self.call(tool, thread_id=thread.lower(), **params)["entries"])
+            rows = self.call(tool, thread_id=thread, source="lab", **params)["entries"]
+            self.assertEqual({r["id"] for r in rows}, ids)
+            self.assertTrue(all(r["thread_id"] == thread for r in rows))
+
+    def test_project_threads_derive_from_validated_legacy_links_only(self):
+        for requested in ("optics", "other"):
+            with self.assertRaises(entries.EntryError):
+                self.call(**dict(update(), thread_id=requested))
+        first = self.call(**update())
+        second = self.call(**dict(update(rev="b"), url=f"https://{HOST}/optics/"))
+        self.call(**update(slug="other"))
+        shelf = catalog.ingest(self.path, [dict(title="Optics", summary="Other", source="Feed",
+            url=update()["url"], provenance="News", collectedAt=server.utcnow().isoformat())])
+        self.assertTrue(all("threadId" not in row for row in shelf["items"]))
+        before = self.path.read_bytes()
+        rows = self.call("list_entries", source="Projects", thread_id="optics")["entries"]
+        self.assertEqual({r["id"] for r in rows}, {first["id"], second["id"]})
+        self.assertTrue(all(r["thread_id"] == "optics" for r in rows))
+        self.assertIsNone(self.call("list_entries", source="Feed")["entries"][0]["thread_id"])
+        self.assertEqual(before, self.path.read_bytes())
+        historical = shelf["items"][0]
+        self.assertIsNone(entries.thread_id(historical, "other.example.com"))
+        self.assertEqual(entries.thread_id(dict(historical, threadId="untrusted"), HOST), "optics")
+
 
 @unittest.skipUnless(find_spec("mcp"), "Install requirements-mcp.txt to test the MCP client")
 class Protocol(unittest.IsolatedAsyncioTestCase):
@@ -196,7 +255,16 @@ class Protocol(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(row.isError, scope == "projects")
                 if scope != "projects":
                     self.assertEqual(row.structuredContent["url"], update()["url"])
+                    self.assertEqual(row.structuredContent["thread_id"], "optics")
                     for tool, params in [("list_entries", {}), ("search_entries", {"query": "focus"})]:
                         result = await client.call_tool(tool, params)
                         self.assertEqual(result.structuredContent["entries"], [row.structuredContent])
-        self.assertEqual(server.read_shelf(self.path)["revision"], 1)
+                if scope == "owner":
+                    tagged = await client.call_tool("publish_entry", post("note", thread_id="optics"))
+                    self.assertFalse(tagged.isError)
+                    for tool, params in [("list_entries", {}), ("search_entries", {"query": "focus"})]:
+                        page = await client.call_tool(tool, dict(params, thread_id="optics", source="Lab"))
+                        results = page.structuredContent["entries"]
+                        self.assertEqual([r["id"] for r in results], [tagged.structuredContent["id"]])
+                        self.assertEqual(results[0]["thread_id"], "optics")
+        self.assertEqual(server.read_shelf(self.path)["revision"], 2)

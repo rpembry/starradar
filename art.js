@@ -1,5 +1,6 @@
 // Original line icons and source marks. All paths and colors are local constants.
 const paths = {
+  thread: '<circle cx="5" cy="5" r="2.5"/><path d="M5 8v7a4 4 0 0 0 4 4h3m-7-8h7M11 5h10m-5 6h5m-5 8h5"/>',
   trash: '<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>',
   logout: '<path d="M10 3H4v18h6m-1-9h13m-5-5 5 5-5 5"/>',
   grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
