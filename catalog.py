@@ -44,11 +44,16 @@ def stamp(raw, allow_day=False):
     return moment.astimezone(timezone.utc).isoformat()
 
 
-def prepare(raw, now):
-    url = canonical(raw["url"])
+def article_id(url):
+    """One shared identity for canonical feed articles and agent submissions."""
     parts = urlsplit(url)
     key = urlunsplit(parts._replace(path=parts.path.rstrip("/")))
-    identity = hashlib.sha256(key.encode()).hexdigest()
+    return hashlib.sha256(key.encode()).hexdigest()
+
+
+def prepare(raw, now):
+    url = canonical(raw["url"])
+    identity = article_id(url)
     fields = {k: raw[k] for k in ("title", "source", "summary", "provenance")}
     source = fields["source"]
     category = {"Ubuntu Security Notices": "Security", "AWS What's New": "Cloud",

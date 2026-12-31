@@ -10,11 +10,11 @@
   <link rel="apple-touch-icon" href="icon-192.png">
   <meta http-equiv="x-dns-prefetch-control" content="off">
   <link rel="manifest" crossorigin="use-credentials" href="desk.webmanifest">
-  <link rel="stylesheet" href="desk.css?ui=9c8f10c6">
+  <link rel="stylesheet" href="desk.css?ui=ad3d7ee7">
   <meta name="referrer" content="no-referrer">
-  <script defer src="art.js?ui=9c8f10c6"></script>
-  <script defer src="desk.js?ui=9c8f10c6"></script>
-  <script defer src="shelf.js?ui=9c8f10c6"></script>
+  <script defer src="art.js?ui=ad3d7ee7"></script>
+  <script defer src="desk.js?ui=ad3d7ee7"></script>
+  <script defer src="shelf.js?ui=ad3d7ee7"></script>
 </head>
 <body class="locked">
   <section id="gate" aria-label="Private desk">
@@ -49,11 +49,11 @@
         <div class="inboxTop">
           <h2 id="heading">Inbox</h2>
           <a id="nativeSearch" target="_blank" rel="noopener noreferrer" hidden title="Open the search app in a new tab"><i data-icon="spark"></i><span id="searchName">AI search</span><i data-icon="open"></i></a>
-          <button id="search" class="ghost" aria-label="Search headlines" title="Filter headlines (/)"><i data-icon="search"></i></button>
+          <button id="search" class="ghost" aria-label="Search entries" title="Filter entries (/)"><i data-icon="search"></i></button>
           <button id="filter" class="ghost" aria-label="Filter sources" title="Filter sources"><i data-icon="sliders"></i></button>
         </div>
         <div id="finder" hidden>
-          <input id="query" type="search" spellcheck="false" autocomplete="off" placeholder="Filter by headline, source or collection" aria-label="Filter by headline, source or collection">
+          <input id="query" type="search" spellcheck="false" autocomplete="off" placeholder="Search entries or revisions" aria-label="Filter by title, summary, source, collection, type or revision">
           <button class="ghost" title="Clear and close search" aria-label="Clear and close search" id="closeSearch"><i data-icon="x"></i></button>
         </div>
         <div id="tabs" role="group" aria-label="Filter inbox"></div>
@@ -112,7 +112,7 @@
   <dialog id="deleteDialog" aria-labelledby="deleteTitle">
     <div class="dialogTitle"><h2 id="deleteTitle">Delete from StarRadar?</h2></div>
     <p id="deleteStory"></p>
-    <p>This removes the article and any saved note from Inbox and Kept. Future imports will skip it. Original sources and other apps stay untouched.</p>
+    <p>This removes the entry and any saved note from Inbox and Kept. Future imports will skip it. Original sources and other apps stay untouched.</p>
     <div class="buttons"><button class="secondary close" autofocus>Cancel</button><button class="primary" id="confirmDelete">Delete from StarRadar</button></div>
   </dialog>
   <dialog id="remove" aria-labelledby="removeTitle">

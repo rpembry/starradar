@@ -20,3 +20,6 @@
 !/requirements.txt
 !/stamp_ui.py
 !/test_ui.py
+!/entries_mcp.py
+!/requirements-mcp.txt
+!/test_entries.py

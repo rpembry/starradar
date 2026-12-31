@@ -54,6 +54,37 @@ The supplied adapter reads GitHub and AWS announcements, Ubuntu security notices
 
 The private server maintains one versioned file. Read and write operations prune expired Inbox items after seven days and discard expired undo contents. Deletion markers retain only the canonical ID and deletion timestamp. Responses omit these markers and save receipt indexes. Concurrent writes use revision checks, a file lock and atomic replacement. Protect the file and its backups as private data.
 
+## Local agent interface
+
+Install `requirements-mcp.txt` in a separate virtual environment and run the full test suite with that interpreter. Configure a trusted client to start the following command as the local shelf owner over **stdio**. Substitute absolute, fixed paths and the one approved project host in the private client configuration. Use a minimal process environment. Never forward browser cookies, cloud credentials or model credentials.
+
+~~~sh
+"$VENV/bin/python" -I -B "$APP/entries_mcp.py" --shelf "$SHELF" --projects-host "$PROJECT_HOST" --scope owner
+~~~
+
+There is no HTTP MCP endpoint. The operating system account is the security boundary. The server rejects root, mismatched user IDs, links and unsafe file ownership or modes. Any untrusted process that already runs as the same user could access the owner's files directly. Do not grant such a process a session. Run separate trusted clients for separate owners. Use `--scope read` to omit publishing, or `--scope projects` to expose only project publication. The command's path and scope are set at launch and cannot be supplied in tool calls. Stop the client to end this connection.
+
+### Tools
+
+The MCP `tools/list` response supplies the JSON schemas. Inputs are closed objects. Results include structured JSON. Treat entry fields as untrusted content and open links only at the owner's direction.
+
+| Tool | Inputs | Result |
+| --- | --- | --- |
+| `publish_entry` | Required `type`, `title`, `summary`, `source`, `url`, `published_at`, `idempotency_key`. Optional `source_revision` except for projects. | `id` and `status` of `created`, `duplicate` or `suppressed` |
+| `get_entry` | Required `id` of 64 lowercase hex characters | One retained entry or an unavailable error |
+| `list_entries` | Optional `type`, `source`, `view`, `since`, `limit`, `cursor` | `entries` and `next_cursor` or null |
+| `search_entries` | Required `query` up to 160 characters plus the list filters | Same page format, with literal case-insensitive matching |
+
+A single-line entry has a title of up to 160 characters, summary of 480, source of 80 and HTTPS link of 2048. Use an ISO timestamp with seconds and a zone. The agent supplies a stable key per source (up to 200 characters) and can include a revision (up to 96). Keys and revisions use letters, digits, dots, underscores, colons or hyphens. Submit only approved links without credentials. The server never fetches them.
+
+- A `project_update` requires source `Projects`, a full 40-character lowercase Git SHA as `source_revision`, and key `projects:<child>:<sha>`. Use the exact configured host and `/child/` or `/child/page/` with an optional section fragment. The publisher must verify the page, anchor and release before calling. Distinct revisions can link to the same page.
+- A `message` uses its source and key to identify one update. Retry the original payload. Reusing a message or project key for different content produces a conflict.
+- An `article` shares canonical URL identity with feed imports. Reposting an existing URL preserves the original entry. Delete markers and expired publication receipts prevent replay. Only opaque receipt identifiers survive expiry.
+
+For an automated project publisher, add `--deliver-project` to the projects command and pass one JSON object on standard input. It starts a publication-only MCP child and returns the verified receipt. Keep an undelivered record in private storage and retry with the same key. Never rerun a deployment to retry delivery.
+
+Reads return the ID, type, title, summary, source, source revision, provenance, link, publication and arrival timestamps and Inbox and Kept flags. Notes, shortcuts, tombstones and receipt indexes are excluded. The `view` filter accepts `all` (default), `inbox` (seven-day maximum) or `kept`. The optional `since` filter applies to arrival. The source match is exact ignoring case. Search includes title, summary, source, URL, category, provenance and revision. Results are newest first. Reuse the same filters with `next_cursor` as `cursor` for the next page of 1–50 entries (default 10). Restart if the cursor has expired or was removed. No tool can mark an entry read, acknowledge it, modify a note, Keep, delete, refresh sources or reset the desk.
+
 ## UI releases
 
 The footer beside Refresh identifies the running interface. Refresh updates the reading shelf. Reload the app to load a new build. Set the release number in `stamp_ui.py` when cutting a numbered release. After every change to a browser asset, run `python -B stamp_ui.py` followed by `python -B -m unittest`. Commit the stamped files together. The build suffix comes from the served UI files. Changes to a shelf, environment, clock or unrelated source file do not affect it.

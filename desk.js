@@ -59,8 +59,10 @@ function orderedKept() {
 }
 function matches(story) {
   const v = here();
-  return (!v.source || v.source === story.source) &&
-    [story.title,story.source,story.category,story.provenance].join(" ").toLowerCase().includes(v.query.trim().toLowerCase());
+  if (v.source && v.source !== story.source) return false;
+  const query = v.query.trim().toLowerCase();
+  return !query || [story.title,story.source,story.category,story.provenance,story.summary,story.sourceRevision,story.entryType]
+    .some(field => field && field.toLowerCase().includes(query));
 }
 function renderList() {
   const v = here();
@@ -117,6 +119,11 @@ function emptyList(v) {
   return `<div class="empty">${icon(v.tab==="kept"?"bookmark":"check")}<h3>${v.source || v.query ? "No matches" : v.tab==="kept"?"No kept stories":v.tab==="unread"?"All caught up":"Nothing pending"}</h3>
     <p>${v.source || v.query ? '<button class="secondary" id="clear">Clear filters</button>' : v.tab==="kept"?"Choose Keep in the reader to save a story beyond the feed window." : focusMode() ? "No priority items in this window. Private notifications are disconnected." : "Refresh your sources or choose a longer window."}</p></div>`;
 }
+function revisionCredit(revision) {
+  if (!revision) return "";
+  const label = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(revision) ? revision.slice(0,8) : revision;
+  return ` · Revision <code title="${escapeText(revision)}">${escapeText(label)}</code>`;
+}
 function showStory() {
   const s = active;
   if (!s) {
@@ -128,13 +135,17 @@ function showStory() {
   }
   const saved = kept[s.id];
   const at = rows.indexOf(s);
+  const project = s.entryType === "project_update";
+  const message = s.entryType === "message";
+  const caption = project ? "Project update" : message ? "Message" : "Summary";
+  const action = project ? "Open update" : message ? "Open link" : "Open original";
   reader.innerHTML = `<article>
     <div class="storyTop">
       <button id="back" class="ghost" aria-label="Back to inbox">${icon("back")}</button>
       ${mark(s.icon)}
       <div class="credit"><strong>${escapeText(s.source)}</strong><span class="sep">·</span>
         <time>${dateCredit(s)}</time></div>
-      <span class="category">${escapeText(s.category)}</span>
+      ${s.category === caption ? "" : `<span class="category">${escapeText(s.category)}</span>`}
       <div class="paging">
         <span>${at+1} <em>/</em> ${rows.length}</span>
         <button class="ghost" aria-label="Previous item" title="Previous item (↑)" id="prev" ${at===0?"disabled":""}>${icon("prev")}</button>
@@ -144,13 +155,13 @@ function showStory() {
     <h1>${escapeText(s.title)}</h1>
     ${artwork(s)}
     <div class="brief">
-      <div class="caption">${icon("spark")} Summary ${flag(s)}</div>
+      <div class="caption">${icon(project ? "aurora" : message ? "radio" : "spark")} ${caption} ${flag(s)}</div>
       <p>${escapeText(s.summary)}</p>
-      <div class="byline">${escapeText(s.provenance)} · ${s.inbox ? (s.collectedAt ? "Collected "+calendarDate(s.collectedAt) : "Collection date unknown") : "Saved "+dateLabel(s.savedAt)}${s.discussionUrl ? ' · <a href="'+escapeText(s.discussionUrl)+'" target="_blank" rel="noopener noreferrer">Discussion ↗</a>' : ""}</div>
+      <div class="byline">${escapeText(s.provenance)}${revisionCredit(s.sourceRevision)} · ${s.inbox ? (s.collectedAt ? "Collected "+calendarDate(s.collectedAt) : "Collection date unknown") : "Saved "+dateLabel(s.savedAt)}${s.discussionUrl ? ' · <a href="'+escapeText(s.discussionUrl)+'" target="_blank" rel="noopener noreferrer">Discussion ↗</a>' : ""}</div>
     </div>
     <div class="actions">
       ${waiting(s)?`<button class="primary" id="ack">${icon("check")}Acknowledge</button>`:""}
-      <a class="${waiting(s)?"secondary":"primary"}" id="open" href="${escapeText(s.url)}" target="_blank" rel="noopener noreferrer" title="Open source in a new tab (Enter)">Open original ${icon("open")}</a>
+      <a class="${waiting(s)?"secondary":"primary"}" id="open" href="${escapeText(s.url)}" target="_blank" rel="noopener noreferrer" title="Open source in a new tab (Enter)">${action} ${icon("open")}</a>
       <button class="secondary" id="keep" aria-pressed="${!!saved}" title="Keep title, source, summary and note beyond feed expiry (K)">${icon("bookmark")}${saved?"Kept":"Keep"}</button>
       <button class="plain" id="note">${icon("note")}${saved?.note?"Edit note":"Add note"}</button>
       ${saved?`<button class="plain" id="export" title="Preview a knowledge base handoff">${icon("send")}Handoff</button>`:""}

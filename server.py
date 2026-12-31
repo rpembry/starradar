@@ -114,14 +114,19 @@ def private_file(path, *, lock=False):
             or stat.S_IMODE(parent.st_mode) != 0o700):
         raise PermissionError("Private directory required")
     flags = os.O_CREAT | os.O_RDWR if lock else os.O_RDONLY
-    fd = os.open(path, flags | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
-    stream = os.fdopen(fd, "r+b" if lock else "rb")
-    info = os.fstat(fd)
-    if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
-            or info.st_nlink != 1 or stat.S_IMODE(info.st_mode) != 0o600):
+    for _ in range(4):
+        fd = os.open(path, flags | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+        stream = os.fdopen(fd, "r+b" if lock else "rb")
+        info = os.fstat(fd)
+        if (stat.S_ISREG(info.st_mode) and info.st_uid == os.geteuid()
+                and info.st_nlink == 1 and stat.S_IMODE(info.st_mode) == 0o600):
+            return stream
         stream.close()
-        raise PermissionError("Private regular file required")
-    return stream
+        # A concurrent atomic replacement can unlink the old inode between open and
+        # fstat. Reopen the new file and recheck every permission before reading.
+        if lock or info.st_nlink != 0:
+            break
+    raise PermissionError("Private regular file required")
 
 
 def unique_object(pairs):
@@ -202,12 +207,14 @@ def read_shelf(path, *, locked=False):
     with private_file(path) as stream:
         data = json.load(stream, object_pairs_hook=unique_object)
     if (not isinstance(data, dict)
-            or set(data) - {"destinations", "importedSaves", "deleted", "labels"} != {"version", "revision", "items"}
+            or set(data) - {"destinations", "importedSaves", "deleted", "labels", "entryReceipts"} != {"version", "revision", "items"}
             or not isinstance(data.get("labels", {}), dict)
             or not all(k in {"search","hint","requests"} and isinstance(v,str)
                        for k,v in data.get("labels", {}).items())
             or not valid_destinations(data.get("destinations", {}))
             or not isinstance(data.get("deleted", {}), dict)
+            or not isinstance(data.get("entryReceipts", {}), dict)
+            or not all(identifier(k) and identifier(v) for k,v in data.get("entryReceipts", {}).items())
             or not isinstance(data.get("importedSaves", {}), dict)
             or not all(identifier(k) and isinstance(v, str) for k,v in data.get("importedSaves", {}).items())
             or type(data["version"]) is not int or data["version"] != 1
