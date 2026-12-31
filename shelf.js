@@ -90,7 +90,7 @@ function displayShelf(doc) {
   documentData = doc;
   catalog = parsed;
   kept = Object.fromEntries(parsed.filter(row=>Number.isFinite(row.savedAt)).map(row=>[row.id,row]));
-  document.body.classList.toggle("locked", !localFile && document.hidden);
+  document.body.classList.toggle("locked", !localFile && (document.hidden || pendingCheck));
   unlocked = true;
   tickerKey = null;
   tickerOffset = 0;
@@ -98,19 +98,80 @@ function displayShelf(doc) {
   clock();
   libraryAction.innerHTML = localFile ? icon("send") + (dirty?"Save changes":"Export shelf") : icon("radio")+"Refresh";
 }
+// A connection failure is not a logout. Never replay an uncertain write.
+let retryTimer, attempts = 0, suspended = false, checkedOnce = false;
+let pendingCheck = false, verifying = false, resumeAt = null, uncertain = false;
+const ajax = {"X-Requested-With":"XMLHttpRequest", Accept:"application/json"};
+function checkAccess(response) {
+  if (response.status===401 || response.type==="opaqueredirect") throw new Error("authentication");
+  if (response.status===403) throw new Error("denied");
+}
 async function call(path, data) {
   const response = await fetch(base+path, {
-    method:data?"POST":"GET", credentials:"same-origin", redirect:"error", cache:"no-store", signal:AbortSignal.timeout(15000),
-    headers:data ? {"Content-Type":"application/json"} : {}, body:data ? JSON.stringify(data) : undefined
+    method:data?"POST":"GET", credentials:"same-origin", redirect:"manual", cache:"no-store", signal:AbortSignal.timeout(15000),
+    headers:data ? {...ajax,"Content-Type":"application/json"} : ajax,
+    body:data ? JSON.stringify(data) : undefined
   });
+  checkAccess(response);
   if (response.status===410) throw new Error("expired");
   if (response.status===409) throw new Error("conflict");
   if (!response.ok || !response.headers.get("Content-Type")?.startsWith("application/json"))
     throw new Error("Unavailable");
   return response.json();
 }
+function stopRecovery() {
+  clearTimeout(retryTimer);
+  resumeAt = null;
+  suspended = true;
+  checkedOnce = pendingCheck = uncertain = false;
+}
+function manualLock(message) {
+  stopRecovery();
+  lock(message);
+  $("#unlock").textContent = "Sign in again";
+}
+function interrupted(error, write=false) {
+  if (suspended || localFile) return;
+  const reason = error?.message;
+  if (reason==="authentication" || reason==="denied") {
+    const renew = checkedOnce && reason==="authentication" && !document.hidden;
+    manualLock(reason==="denied" ? "Access denied. Check your Google profile." :
+      "Your session needs verification. Continue with Google.");
+    // One normal navigation lets Access use existing SSO. A newly loaded page
+    // cannot loop because it must receive an authorized shelf before renewing.
+    if (renew) location.replace("./");
+    return;
+  }
+  if (unlocked) {
+    if (!document.body.classList.contains("locked")) snapshot();
+    const {tab,id,top,article} = here();
+    resumeAt = {mode:state.mode, tab, id, top, article, reading:document.body.classList.contains("reading")};
+  }
+  uncertain ||= write;
+  lock(navigator.onLine ? "Connection interrupted. Reconnecting automatically…" :
+    "Offline. Your desk will reopen when the connection returns.");
+  $("#unlock").textContent = "Retry now";
+  clearTimeout(retryTimer);
+  if (navigator.onLine && !document.hidden) {
+    retryTimer = setTimeout(refresh, Math.min(30000,1000 * 2**Math.min(5,attempts++)));
+  }
+}
+function finishRequest(ticket) {
+  if (ticket!==epoch) return;
+  busy = false;
+  if (pendingCheck && !document.hidden && !suspended) {
+    pendingCheck = false;
+    queueMicrotask(refresh);
+  }
+}
+function checkAgain() {
+  if (suspended || document.hidden) return;
+  if (busy) pendingCheck = true;
+  else refresh();
+}
 function lock(message) {
   epoch++;
+  pendingCheck = verifying = false;
   document.body.classList.add("locked");
   document.body.classList.remove("reading");
   unlocked = busy = dirty = false;
@@ -128,13 +189,15 @@ function lock(message) {
   $("#unlock").hidden = false;
 }
 async function refresh() {
-  if (localFile || busy) return;
-  busy = true;
+  if (localFile || suspended || busy || document.hidden) return;
+  clearTimeout(retryTimer);
+  busy = verifying = true;
+  pendingCheck = false;
   const ticket = epoch;
   try {
     if (unlocked) {
       const info = await call("revision");
-      if (ticket !== epoch) return;
+      if (ticket !== epoch || pendingCheck) return;
       if (info.revision === documentData.revision) {
         if (!document.body.classList.contains("locked")) return;
         document.body.classList.toggle("locked", document.hidden);
@@ -144,13 +207,25 @@ async function refresh() {
       }
     }
     const doc = await call("shelf");
-    if (ticket !== epoch) return;
+    if (ticket !== epoch || pendingCheck) return;
     if (unlocked && !document.body.classList.contains("locked")) snapshot();
+    if (resumeAt) {
+      const {mode,reading,...position} = resumeAt;
+      state.mode = mode;
+      Object.assign(here(),position);
+      document.body.classList.toggle("reading",reading);
+    }
     displayShelf(doc);
-  } catch {
-    if (ticket===epoch) lock("Private desk locked. Reconnect or sign in again.");
+    resumeAt = null;
+    attempts = 0;
+    checkedOnce = true;
+    if (uncertain) toast("Reconnected. Check your last change before trying it again.");
+    uncertain = false;
+  } catch (error) {
+    if (ticket===epoch) interrupted(error);
   } finally {
-    if (ticket===epoch) busy=false;
+    if (ticket===epoch) verifying = false;
+    finishRequest(ticket);
   }
 }
 async function changeKeep(id, retain, note) {
@@ -181,9 +256,9 @@ async function changeKeep(id, retain, note) {
     if (ticket !== epoch) return;
     if (err.message==="conflict") {
       editWarning("The shelf changed elsewhere. Copy any draft, close this dialog and refresh.");
-    } else lock("Save could not be confirmed. Reopen the shelf to check.");
+    } else interrupted(err,true);
   } finally {
-    if (ticket===epoch) busy=false;
+    finishRequest(ticket);
   }
 }
 function editWarning(message) {
@@ -242,9 +317,9 @@ async function changeDelete(id, deleted) {
     if (ticket!==epoch) return;
     if (err.message==="conflict") editWarning("The shelf changed. Refresh before trying again.");
     else if (err.message==="expired") { finishUndo(); toast("The 30-second undo period ended."); }
-    else lock("Change could not be confirmed. Reopen the shelf to check.");
+    else interrupted(err,true);
   } finally {
-    if (ticket===epoch) busy=false;
+    finishRequest(ticket);
   }
 }
 $("#undoDelete").onclick=()=>{ if (undoItem) changeDelete(undoItem.id,false); };
@@ -262,6 +337,10 @@ function downloadShelf() {
 }
 function signOut() {
   if (localFile && dirty && !confirm("Close the shelf? Only changes in a downloaded copy will remain.")) return;
+  if (!localFile) {
+    if (!confirm("Sign out of Cloudflare Access? This also signs you out of other apps in this Access account.")) return;
+    stopRecovery();
+  }
   lock(localFile?"Choose your local shelf file to open it again.":"Signed out.");
   if (!localFile) {
     signOuts?.postMessage("lock");
@@ -295,8 +374,8 @@ if (localFile) {
   libraryAction.onclick=downloadShelf;
 } else {
   $("#privacyInfo").textContent="Refresh checks configured sources on demand. Keep and notes are saved on the private server. Reading position and filters stay in memory. Sign out to clear this view.";
-  $("#unlock").textContent="Reconnect and sign in";
-  $("#unlock").onclick=()=>location.reload();
+  $("#unlock").textContent="Retry now";
+  $("#unlock").onclick=()=>suspended ? location.reload() : checkAgain();
   libraryAction.title="Check configured sources and update the private shelf";
   libraryAction.onclick=async()=>{
     if (!unlocked || libraryAction.disabled) return;
@@ -305,9 +384,10 @@ if (localFile) {
     libraryAction.textContent = "Checking…";
     const previous = new Set(catalog.map(s=>s.id));
     try {
-      const resp=await fetch(base+"refresh",{method:"POST",headers:{"X-Desk-Refresh":"1"},
-        cache:"no-store",credentials:"same-origin",redirect:"error",signal:AbortSignal.timeout(120000)});
+      const resp=await fetch(base+"refresh",{method:"POST",headers:{...ajax,"X-Desk-Refresh":"1"},
+        cache:"no-store",credentials:"same-origin",redirect:"manual",signal:AbortSignal.timeout(120000)});
       if (ticket!==epoch) return;
+      checkAccess(resp);
       if (resp.status===409) return toast("A refresh is already running.");
       if (resp.status===503) return toast("Sources unavailable. Showing the last saved shelf.");
       if (!resp.ok) throw new Error();
@@ -316,31 +396,34 @@ if (localFile) {
       if (ticket!==epoch) return;
       const added=catalog.filter(s=>!previous.has(s.id)).length;
       toast(added ? added+" new items. Open All to see them." : "Checked sources. No new items.");
-    } catch {
-      if (ticket===epoch) lock("Refresh interrupted. Reconnect to verify your session.");
+    } catch (error) {
+      if (ticket===epoch) interrupted(error);
     } finally {
       libraryAction.disabled=false;
       libraryAction.innerHTML=icon("radio")+"Refresh";
     }
   };
-  if (signOuts) signOuts.onmessage=()=>lock("Signed out in another window.");
-  addEventListener("offline",()=>lock("Offline. Reconnect and sign in to open your private shelf."));
-  addEventListener("pagehide",()=>lock("Desk locked."));
-  addEventListener("pageshow",e=>{ if (e.persisted) refresh(); });
-  // Revalidate when returning from an article or a backgrounded app.
+  if (signOuts) signOuts.onmessage=()=>manualLock("Signed out in another window.");
+  addEventListener("offline",()=>interrupted(null,busy && !verifying));
+  addEventListener("online",checkAgain);
+  addEventListener("pagehide",()=>{
+    clearTimeout(retryTimer);
+    if (!suspended) lock("Checking your private desk…");
+  });
+  addEventListener("pageshow",e=>{ if (e.persisted) checkAgain(); });
   document.addEventListener("visibilitychange",()=>{
-    if (!unlocked) return;
+    if (suspended) return;
     if (document.hidden) {
-      snapshot();
-      document.body.classList.add("locked");
-    }
-    else refresh();
+      clearTimeout(retryTimer);
+      if (unlocked && !document.body.classList.contains("locked")) {
+        snapshot();
+        document.body.classList.add("locked");
+        $("#gateMessage").textContent="Checking your private desk…";
+      }
+    } else checkAgain();
   });
   if (location.protocol === "https:" && "serviceWorker" in navigator)
     navigator.serviceWorker.register("./sw.js",{scope:"./",updateViaCache:"none"}).catch(()=>{});
-  // Revalidate an unattended screen, including an expired Access session.
-  setInterval(() => {
-    if (unlocked && !document.hidden && !busy) refresh();
-  }, 60000);
+  setInterval(()=>{ if (unlocked && !document.hidden && !busy) refresh(); },60000);
   refresh();
 }
