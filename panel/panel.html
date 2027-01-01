@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>StarRadar</title>
+  <link rel="stylesheet" href="panel.css">
+  <script src="art.js" defer></script>
+  <script src="panel.js" defer></script>
+</head>
+<body>
+  <header>
+    <button id="home" title="Go to the StarRadar tab"><img src="radar.svg" width="27" height="27" alt=""><strong>StarRadar</strong></button>
+    <button id="wide" title="Open the full desk in a separate full-screen window. F11 exits full screen." hidden><i data-icon="expand"></i>Full ticker</button>
+  </header>
+  <main id="gate">
+    <img src="radar.svg" width="56" height="56" alt="">
+    <h1>Your private feed</h1>
+    <p id="message" role="status">Checking for StarRadar in this window…</p>
+    <button id="connect" class="primary">Open StarRadar<i data-icon="open"></i></button>
+    <button id="retry">Check again</button>
+  </main>
+  <main id="desk" hidden>
+    <nav id="ticker" aria-label="Scrolling headlines">
+      <i data-icon="radio"></i>
+      <div id="belt"><div id="track"></div></div>
+      <button id="pause" aria-label="Pause ticker"></button>
+    </nav>
+    <div id="filters" role="group" aria-label="Filter shelf">
+      <button data-view="inbox">Inbox <span></span></button>
+      <button data-view="focus">Focus <span></span></button>
+      <button data-view="kept">Kept <span></span></button>
+      <button id="find" aria-label="Search" title="Search this view" aria-pressed="false"><i data-icon="search"></i></button>
+    </div>
+    <input id="query" type="search" placeholder="Search title, source or summary" aria-label="Search this view" maxlength="160" spellcheck="false" autocomplete="off" hidden>
+    <section id="story" hidden aria-label="Selected entry">
+      <div id="copy">
+        <div class="meta" id="credit"></div>
+        <h1 id="title"></h1>
+        <p id="summary"></p>
+      </div>
+      <div id="actions">
+        <button class="primary" id="original">Open original<i data-icon="open"></i></button>
+        <button id="keep" title="Keep beyond feed expiry"><i data-icon="bookmark"></i><span>Keep</span></button>
+        <button id="trash" aria-label="Delete" title="Delete from StarRadar"><i data-icon="trash"></i></button>
+      </div>
+    </section>
+    <section id="news" aria-label="Headlines">
+      <div id="heading"><strong>Headlines</strong><button id="thread" hidden><i data-icon="thread"></i><span>View thread</span></button></div>
+      <div id="feed"></div>
+    </section>
+    <div role="status" id="notice" hidden><span></span><button id="undo" hidden>Undo</button></div>
+  </main>
+  <footer>
+    <label id="period" hidden>
+      <select id="window" aria-label="Inbox window">
+        <option value="24">24 hours</option>
+        <option value="48" selected>48 hours</option>
+        <option value="168">7 days</option>
+      </select>
+    </label>
+    <span id="version"></span>
+    <button id="sync" title="Check the private shelf for changes" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 5v6h-6M20 11a8 8 0 1 0-2 6"/></svg>Sync</button>
+  </footer>
+  <dialog aria-labelledby="confirmTitle">
+    <h2 id="confirmTitle">Delete from StarRadar?</h2>
+    <strong id="subject"></strong>
+    <p>This removes the entry and its note from Inbox and Kept. The original stays intact. You have 30 seconds to undo.</p>
+    <div><button id="cancel" autofocus>Cancel</button><button id="confirm">Delete</button></div>
+  </dialog>
+</body>
+</html>

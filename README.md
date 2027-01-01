@@ -99,3 +99,27 @@ The footer beside Refresh identifies the running interface. Refresh updates the 
 ## Controls
 
 Arrow keys navigate. Enter opens the original in a new tab. K toggles Keep. F switches Focus. Space pauses the ticker and / filters headlines. External articles open without a referrer. Their publishers can still observe visits.
+
+## Optional Chrome side panel
+
+This removable Manifest V3 companion uses the hosted owner desk. It requires Chrome 116 or later, the same regular profile and one signed-in desk tab in the same window. It does not change the installed PWA. The synthetic demo and local file viewer are separate.
+
+Build into a new private directory outside the repository. Replace the example hostname with the single HTTPS host serving the desk at its root.
+
+```sh
+python3 -B panel/build.py desk.example.org "$HOME/StarRadar-SidePanel"
+```
+
+1. Open `chrome://extensions`, enable Developer mode, choose **Load unpacked** and select the generated directory. Keep the directory in place.
+2. Open StarRadar in that window and complete the usual sign-in. Reload a tab opened before installation once. Keep this tab open.
+3. Select StarRadar from Chrome’s Extensions menu or use **Alt+Shift+S** if available. Pin the toolbar button for easy access.
+
+A headline, moving ticker item or **Open original** opens a normal foreground tab. The chevron previews the item in the panel. **Focus** filters priority entries. **View thread** follows linked updates. **Sync** reads the private shelf, while **Refresh** on the full desk checks sources. Keep saves beyond expiry with the existing note intact. Confirm Delete to remove one entry from both views. Undo is available for 30 seconds. Use the desk to edit notes or remove a Keep.
+
+Select **StarRadar** to return to the original desk tab. **Full ticker** requests a separate full-screen Chrome window showing the unmodified desk. Use F11 on Linux to leave full screen or close that window to return. The panel ticker can be paused and follows the system motion preference. Neither ticker is drawn over publisher pages.
+
+The generated manifest scopes site access to the single desk host. An isolated script on the root page makes only same-origin shelf, revision, keep and delete requests through the existing access checks. It cannot choose a different endpoint. No scripts run on publisher pages. No cookies, browsing history, global tabs, scripting or storage permissions are requested. The panel receives no notes or shortcut configuration. Visible panels recheck the server revision every 30 seconds and clear on a failed check, desk disconnect, sign-out signal or loss of connectivity. Reading position is in memory. The browser and visited publishers still handle ordinary navigation and history.
+
+Keep the output private. To uninstall, open `chrome://extensions` and remove StarRadar. This leaves the desk, server-side changes and PWA in place. Revert Developer mode if you enabled it just for this trial.
+
+Run `python -B -m unittest` and `node --test panel/test.cjs` to check packaging and the restricted request bridge. For browser testing, use a disposable profile and an isolated HTTPS desk with synthetic records. Confirm denial before sign-in, selected links and feed position across tabs, Keep, Delete, Undo, conflict handling, full-screen width and clearing on sign-out before using a personal shelf.

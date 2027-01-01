@@ -23,3 +23,12 @@
 !/entries_mcp.py
 !/requirements-mcp.txt
 !/test_entries.py
+!/panel/
+!/panel/build.py
+!/panel/worker.js
+!/panel/bridge.js
+!/panel/panel.html
+!/panel/panel.css
+!/panel/panel.js
+!/panel/test.cjs
+!/test_panel.py
