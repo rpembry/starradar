@@ -26,7 +26,9 @@ header strong { font-size:18px; letter-spacing:-.7px; font-weight:720 }
 #home { padding:0; gap:9px }
 #original:disabled { opacity:.55 }
 #wide,#retry,#keep,#trash,#cancel { border:1px solid #373a43; color:var(--soft) }
-#wide { margin-left:auto; font-size:12px; min-height:29px }
+#paste,#wide { font-size:12px; min-height:29px }
+#paste { margin-left:auto; color:var(--hot); padding-inline:4px }
+#paste i { display:none }
 #wide svg { width:15px }
 main { flex:1; min-height:0; display:flex; flex-direction:column }
 #gate { align-items:center; justify-content:center; padding:24px; text-align:center; gap:14px; overflow:auto }
@@ -105,6 +107,8 @@ dialog div { justify-content:flex-end; gap:10px }
 #confirm { background:#ff8d90; color:#281217; padding:0 15px }
 #confirm:hover:not(:disabled) { color:#281217; background:#ffabaf }
 @media(max-width:350px) {
+  #paste i { display:inline-flex }
+  #paste span { display:none }
   #actions button,#filters button { padding-inline:5px; font-size:12px; gap:4px }
   #filters { gap:2px }
   #actions { gap:5px }

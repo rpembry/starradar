@@ -6,11 +6,13 @@ import json
 import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from urllib.parse import parse_qsl, urlsplit, urlunsplit, urlencode
+from urllib.parse import parse_qsl, urlsplit, urlunsplit, urlencode, unquote
 
 from server import ROOT, private_file, read_shelf, write_shelf, unique_object, valid_destinations
 
 LIMIT = timedelta(days=7)
+SHARE_URL_LIMIT = 4096
+SHARE_TITLE_LIMIT = 240
 
 
 def canonical(raw):
@@ -49,6 +51,78 @@ def article_id(url):
     parts = urlsplit(url)
     key = urlunsplit(parts._replace(path=parts.path.rstrip("/")))
     return hashlib.sha256(key.encode()).hexdigest()
+
+
+def share_address(raw):
+    """Validate explicitly shared web addresses without resolving or visiting them."""
+    if (not isinstance(raw, str) or not 1 <= len(raw) <= SHARE_URL_LIMIT
+            or not raw.isprintable() or re.search(r'[\s\\"<>]|%(?![a-fA-F0-9]{2})', raw)):
+        raise ValueError("Invalid link")
+    u = urlsplit(raw)
+    host = u.hostname or ""
+    default_port = {"https": 443, "http": 80}.get(u.scheme)
+    if (not default_port or u.netloc.lower() not in (host, f"{host}:{default_port}")
+            or len(host) > 253 or not re.fullmatch(
+                r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", host)
+            or host.endswith((".lan", ".corp", ".home", ".onion", ".arpa", ".localdomain"))
+            or not re.fullmatch(r"[a-zA-Z0-9._:-]*", u.fragment)):
+        raise ValueError("Public web link required")
+    decoded = raw
+    for _ in range(3):
+        decoded = unquote(decoded, errors="strict")
+        if (not decoded.isprintable() or "\\" in decoded
+                or re.search(r"(?i)[?&;/#][^?&;/#=]*(?:token|signature|secret|password|"
+                             r"auth|session|credential|api.?key)[^?&;/#=]*=|"
+                             r"[?&;/#](?:sig|key|code|pass|pwd|jwt|access_key|sid|ticket)=|"
+                             r"/(?:token|password|reset-password|magic-link|session|access_token)/", decoded)
+                or re.search(r"(?i)://[^/?#\s]*@", decoded)
+                or re.search(r"(?:^|/)\.{1,2}(?:/|[?#]|$)", decoded)):
+            raise ValueError("Unsafe link")
+    # Apply the same tracking removal and query policy as feed ingestion. Only
+    # explicit shares may retain plain HTTP. Never change the actual scheme.
+    address = canonical(urlunsplit(("https", host, u.path, u.query, "")))
+    address = urlunsplit(urlsplit(address)._replace(scheme=u.scheme))
+    link = address + ("#" + u.fragment if u.fragment else "")
+    if len(link) > SHARE_URL_LIMIT:
+        raise ValueError("Link too long")
+    return article_id(address), link, host
+
+
+def share_link(path, url, title=None):
+    """One atomic owner operation, shared by the authenticated UI and local MCP."""
+    identity, link, host = share_address(url)
+    if title is not None and (not isinstance(title, str) or not title.isprintable()
+            or title != title.strip() or not 1 <= len(title) <= SHARE_TITLE_LIMIT):
+        raise ValueError("Invalid title")
+    if not path.is_absolute() or path.is_relative_to(ROOT) or path.resolve() != path or path.suffix == ".lock":
+        raise ValueError("Use a private shelf")
+    with private_file(path.with_suffix(".lock"), lock=True) as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        data = read_shelf(path, locked=True)
+        now = datetime.now(timezone.utc)
+        row = next((r for r in data["items"] if r["id"] == identity), None)
+        if identity in data.get("deleted", {}):
+            status = "deleted"
+        elif row and row.get("inbox") and stamp(row["receivedAt"]) > (now - timedelta(hours=1)).isoformat():
+            # Already visible in even the shortest feed window. Retries are no-ops.
+            status = "existing"
+        else:
+            if row:
+                status = "received"
+            else:
+                status = "created"
+                path_label = unquote(urlsplit(link).path).rstrip("/")
+                slug = path_label.rsplit("/", 1)[-1].replace("-", " ").replace("_", " ").strip()
+                label = slug if 4 <= len(slug) <= SHARE_TITLE_LIMIT else host
+                row = dict(id=identity, url=link, title=title or label, source=host,
+                           summary=host + path_label, provenance="Shared to StarRadar",
+                           category="Link", entryType="article", priority=False, note="", keptAt=None,
+                           publishedAt=None, collectedAt=now.isoformat())
+                data["items"].append(row)
+            row.update(inbox=True, receivedAt=now.isoformat(), sharedAt=now.isoformat())
+            data["revision"] += 1
+            write_shelf(path, data)
+        return dict(id=identity, status=status, revision=data["revision"])
 
 
 def prepare(raw, now):

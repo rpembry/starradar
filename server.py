@@ -23,6 +23,7 @@ ASSETS = {
     "desk.css": "text/css",
     "desk.js": "text/javascript",
     "shelf.js": "text/javascript",
+    "links.js": "text/javascript",
     "art.js": "text/javascript",
     "sw.js": "text/javascript",
     "radar.svg": "image/svg+xml",
@@ -296,8 +297,7 @@ def update_shelf(path, change):
         return data
 
 
-def parse_change(body, *, deletion=False):
-    data = json.loads(body.decode("utf-8"), object_pairs_hook=unique_object)
+def parse_change(data, *, deletion=False):
     if (not isinstance(data, dict) or not revision(data.get("revision"))
             or not identifier(data.get("id"))):
         raise ValueError("Invalid change")
@@ -382,7 +382,19 @@ def create_app(settings: Settings, *, key_source=None, collector=None):
     async def delete(request: Request):
         return await mutate(request, deletion=True)
 
-    async def mutate(request, *, deletion):
+    @app.post("/api/v1/share")
+    async def share(request: Request):
+        import catalog
+        data = await read_json(request)
+        if (not isinstance(data, dict) or set(data) not in ({"url"}, {"url", "title"})
+                or ("title" in data and not isinstance(data["title"], str))):
+            raise HTTPException(400, "Expected one web link and optional title")
+        try:
+            return await run_in_threadpool(catalog.share_link, settings.shelf, data["url"], data.get("title"))
+        except ValueError:
+            raise HTTPException(400, "Invalid link or title") from None
+
+    async def read_json(request):
         h = request.headers
         content_types = h.getlist("content-type")
         if len(content_types) != 1 or not re.fullmatch(
@@ -398,7 +410,13 @@ def create_app(settings: Settings, *, key_source=None, collector=None):
         try:
             if len(body) != int(lengths[0]):
                 raise ValueError
-            change = parse_change(body, deletion=deletion)
+            return json.loads(body.decode("utf-8"), object_pairs_hook=unique_object)
+        except (ValueError, RecursionError):
+            raise HTTPException(400, "Invalid change") from None
+
+    async def mutate(request, *, deletion):
+        try:
+            change = parse_change(await read_json(request), deletion=deletion)
         except (ValueError, RecursionError):
             raise HTTPException(400, "Invalid change") from None
         result = await run_in_threadpool(update_shelf, settings.shelf, change)

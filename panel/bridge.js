@@ -45,10 +45,28 @@
     if (doc.version !== 1 || !Array.isArray(doc.items)) throw 502;
     // Never send notes, account details or destination shortcuts to the panel.
     const items = doc.items.map(({id,title,summary,source,url,category,entryType,priority,
-      ack,inbox,receivedAt,keptAt,publishedAt,threadId}) => ({id,title,summary,source,url,category,
-      entryType,priority,ack,inbox,receivedAt,keptAt,publishedAt,threadId}));
+      ack,inbox,receivedAt,keptAt,publishedAt,threadId,sharedAt}) => ({id,title,summary,source,url,category,
+      entryType,priority,ack,inbox,receivedAt,keptAt,publishedAt,threadId,sharedAt}));
     return {rev:doc.revision, items};
   }
+
+  // Only the packaged worker can submit a URL. This channel cannot select an
+  // endpoint, change the shelf in other ways or read any entry's contents.
+  chrome.runtime.onMessage.addListener((message, sender, reply) => {
+    if (sender.id !== chrome.runtime.id || sender.tab || sender.url !== chrome.runtime.getURL("worker.js")
+        || message?.op !== "share" || !onDesk()) return;
+    const {url} = message;
+    if (typeof url !== "string" || url.length > 4096 || !/^https?:\/\//.test(url)) {
+      reply({error:400});
+      return;
+    }
+    api("share", {url}).then(({id,status}) => {
+      if (typeof id !== "string" || !identity.test(id) ||
+          !["created","existing","received","deleted"].includes(status)) throw 502;
+      reply({status});
+    }).catch(error => reply({error:Number.isInteger(error) ? error : 503}));
+    return true;
+  });
 
   chrome.runtime.onConnect.addListener(port => {
     if (port.name !== "desk" || port.sender?.id !== chrome.runtime.id ||

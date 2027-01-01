@@ -5,11 +5,11 @@ from pathlib import Path
 
 from server import ASSETS, ROOT
 
-RELEASE = "1.2.0"
+RELEASE = "1.3.0"
 STAMPS = {
     "shelf.js": (re.compile(rb'const uiBuild = "v[0-9]+\.[0-9]+\.[0-9]+ .*? [0-9a-f]{8}";'),
                  'const uiBuild = "v{version} · {digest}";', 1),
-    "index.html": (re.compile(rb'\?ui=[0-9a-f]{8}'), '?ui={digest}', 4),
+    "index.html": (re.compile(rb'\?ui=[0-9a-f]{8}'), '?ui={digest}', 5),
 }
 
 

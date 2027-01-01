@@ -10,11 +10,12 @@
   <link rel="apple-touch-icon" href="icon-192.png">
   <meta http-equiv="x-dns-prefetch-control" content="off">
   <link rel="manifest" crossorigin="use-credentials" href="desk.webmanifest">
-  <link rel="stylesheet" href="desk.css?ui=276575a6">
+  <link rel="stylesheet" href="desk.css?ui=f15e7790">
   <meta name="referrer" content="no-referrer">
-  <script defer src="art.js?ui=276575a6"></script>
-  <script defer src="desk.js?ui=276575a6"></script>
-  <script defer src="shelf.js?ui=276575a6"></script>
+  <script defer src="links.js?ui=f15e7790"></script>
+  <script defer src="art.js?ui=f15e7790"></script>
+  <script defer src="desk.js?ui=f15e7790"></script>
+  <script defer src="shelf.js?ui=f15e7790"></script>
 </head>
 <body class="locked">
   <section id="gate" aria-label="Private desk">
@@ -50,6 +51,9 @@
           <h2 id="heading">Inbox</h2>
           <a id="nativeSearch" target="_blank" rel="noopener noreferrer" hidden title="Open the search app in a new tab"><i data-icon="spark"></i><span id="searchName">AI search</span><i data-icon="open"></i></a>
           <button id="search" class="ghost" aria-label="Search entries" title="Filter entries (/)"><i data-icon="search"></i></button>
+          <button id="addLink" hidden aria-label="Add link to Inbox" title="Add link to Inbox">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg><span>Link</span>
+          </button>
           <button id="filter" class="ghost" aria-label="Filter sources" title="Filter sources"><i data-icon="sliders"></i></button>
         </div>
         <div id="finder" hidden>
@@ -77,6 +81,16 @@
       <button id="libraryAction"></button>
     </div>
   </footer>
+  <dialog id="share" aria-labelledby="shareHeading">
+    <div class="dialogTitle"><h2 id="shareHeading">Send to Inbox</h2><button aria-label="Close" class="ghost close"><i data-icon="x"></i></button></div>
+    <p>Share a public web link with your private desk. Use Keep later to save it beyond the feed window.</p>
+    <label for="shareURL">Link</label>
+    <textarea id="shareURL" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url" placeholder="https://…" dir="ltr"></textarea>
+    <label for="shareTitle">Title <span>Optional</span></label>
+    <input id="shareTitle" autocomplete="off" spellcheck="false" maxlength="240" placeholder="Use a name from the link">
+    <p class="small" role="status" id="shareStatus">Leave out private links, passwords and sign-in codes.</p>
+    <div class="buttons"><button class="secondary close">Cancel</button><button class="primary" id="sendLink">Send to Inbox</button></div>
+  </dialog>
   <dialog id="shortcuts" aria-labelledby="appsTitle">
     <div class="dialogTitle"><h2 id="appsTitle">Your apps</h2><button aria-label="Close apps" class="ghost close"><i data-icon="x"></i></button></div>
     <p>Open each app with its own sign-in. No search terms, articles or notes are sent.</p>

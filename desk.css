@@ -470,3 +470,38 @@ body.original { display:block; overflow:auto; height:auto }
   #nativeSearch svg { display:none }
   .inboxTop { gap:4px }
 }
+
+#addLink { background:#ff79451b; color:#ff966b; font-size:15px; gap:3px; border-radius:8px; padding:0 10px; height:36px }
+#addLink:hover { background:#ff79452a; color:#ffb995 }
+#addLink svg { width:19px; height:19px }
+#share label { display:flex; justify-content:space-between; gap:8px; margin:18px 0 6px; font-size:15px; font-weight:600 }
+#share label span { color:var(--muted); font-weight:400; font-size:14px }
+#shareTitle { width:100%; padding:11px 13px; background:#101217; border:1px solid #393e47; border-radius:8px; font-size:16px }
+#shareURL { resize:vertical; min-height:64px }
+#shareStatus.error { color:#ff9393 }
+#share .buttons { justify-content:flex-end }
+@media(max-width:1370px) {
+  #addLink span { display:none }
+  #addLink { width:36px; padding:0 }
+}
+@media(max-width:410px), (min-width:801px) and (max-width:1000px) {
+  .inboxTop { gap:3px }
+  .inboxTop .ghost { width:34px }
+  #nativeSearch { font-size:12px }
+  #nativeSearch svg { display:none }
+}
+@media(max-width:365px) {
+  #share { padding:19px }
+  #share .buttons { gap:8px }
+  #share .buttons button { padding-inline:12px }
+}
+@media(max-width:375px), (min-width:801px) and (max-width:1120px) {
+  #nativeSearch:not([hidden]) span { display:none }
+  #nativeSearch:not([hidden]) svg:first-child { display:block; width:18px; height:18px }
+}
+@media(max-height:560px) {
+  #share { max-height:94dvh; padding-block:14px }
+  #share .dialogTitle { margin-bottom:6px }
+  #share label { margin:8px 0 4px }
+  #share textarea { height:70px }
+}

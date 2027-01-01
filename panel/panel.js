@@ -26,15 +26,16 @@ function control(el, label, graphic) {
   el.setAttribute("aria-label", label);
   el.innerHTML = icon(graphic);
 }
-function article(raw) {
+function article(raw, sharedAt) {
   const url = new URL(raw);
-  if (url.protocol !== "https:" || url.port || url.username || url.password ||
+  const httpShare = url.protocol === "http:" && typeof sharedAt === "string" && Number.isFinite(Date.parse(sharedAt));
+  if ((!httpShare && url.protocol !== "https:") || url.port || url.username || url.password ||
       !/\.[a-z]{2,}$/i.test(url.hostname) || /\.(internal|local|localhost|test|invalid|home\.arpa)$/i.test(url.hostname))
     throw Error("Unsupported link");
   return url;
 }
 function normalize(row) {
-  const link = article(row.url);
+  const link = article(row.url,row.sharedAt);
   const when = Date.parse(row.receivedAt);
   if (!/^[0-9a-f]{64}$/.test(row.id) || !Number.isFinite(when) ||
       ![row.source,row.title,row.summary].every(s => typeof s === "string" && s.trim()))
@@ -97,7 +98,7 @@ function locked(message) {
   undoFor(null);
   items = rows = [];
   mode = "inbox";
-  $("#desk").hidden = $("#period").hidden = $("#sync").hidden = $("#wide").hidden = true;
+  $("#desk").hidden = $("#period").hidden = $("#sync").hidden = $("#wide").hidden = $("#paste").hidden = true;
   $("#gate").hidden = false;
   $("#message").textContent = message;
   $("#query").value = "";
@@ -154,7 +155,7 @@ function receive(data) {
       if (op === "undo") { undoFor(null); selectId(id); notify("Entry restored."); }
       if (op === "keep") notify("Kept beyond feed expiry.");
       $("#gate").hidden = true;
-      $("#desk").hidden = $("#sync").hidden = $("#wide").hidden = false;
+      $("#desk").hidden = $("#sync").hidden = $("#wide").hidden = $("#paste").hidden = false;
       render();
     } else if (rev !== data.rev) throw Error();
     else if (Date.now() >= expiresAt) {
@@ -192,17 +193,31 @@ async function sync() {
     request();
   } catch { if (ticket === discovery) locked(unavailable); }
 }
-async function openDesk() {
+async function openDesk(paste = false) {
   try {
     const tab = await findDesk();
-    if (tab) await chrome.tabs.update(tab.id,{active:true});
-    else await chrome.tabs.create({url:root});
+    if (tab) await chrome.tabs.update(tab.id,paste ? {active:true,url:root+"#share"} : {active:true});
+    else await chrome.tabs.create({url:paste ? root+"#share" : root});
   } catch { locked(unavailable); }
 }
 chrome.tabs.onUpdated.addListener((id,change,tab) => {
   if (!port && change.status === "complete" && tab.url === root) sync();
 });
-$("#home").onclick = $("#connect").onclick = openDesk;
+chrome.runtime.onMessage.addListener((message,sender) => {
+  if (message?.op !== "share-result" || sender.id !== chrome.runtime.id || sender.tab ||
+      sender.url !== chrome.runtime.getURL("worker.js")) return;
+  chrome.windows.getCurrent().then(({id}) => {
+    if (message.windowId !== id || document.hidden) return;
+    if (message.status === "access") return locked(signIn);
+    if (!port) $("#message").textContent = message.title;
+    else {
+      notify(message.title);
+      if (["created","received","existing"].includes(message.status)) sync();
+    }
+  });
+});
+$("#home").onclick = $("#connect").onclick = () => openDesk();
+$("#paste").onclick = () => openDesk(true);
 $("#wide").onclick = async () => {
   // A separate window leaves the current article, panel and desk tab in place.
   if (rev == null) return openDesk();
@@ -294,7 +309,7 @@ function showStory() {
   buttons();
 }
 function choose(item, open, reveal = false) {
-  if (open && item.canOpen) chrome.tabs.create({url:article(item.url).href}).catch(() => notify("Could not open that article."));
+  if (open && item.canOpen) chrome.tabs.create({url:article(item.url,item.sharedAt).href}).catch(() => notify("Could not open that article."));
   else if (open) notify("Desk links are preview only.");
   selected = item;
   showStory();

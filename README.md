@@ -43,7 +43,25 @@ Provide these variables to the process through a private environment file.
 
 Run `.venv/bin/python -B server.py`. The default listener uses IPv4 loopback on port 8000. The application validates the signed Access assertion on every request, including static assets. Configure the tunnel to preserve the original host. Verify that unsigned direct requests fail and that anonymous HTTPS traffic reaches the login gate. Test owner login before relying on the service.
 
-Sign in from Chrome, then select the install icon or **Install StarRadar** from the browser menu when offered. The manifest requests same-origin credentials. The private app requires a connection. The service worker only supplies a generic locked page if navigation fails. It stores no article data. Browser selection, filters and read status remain in memory. A failed connection clears the private view. The desk retries reads with backoff and checks again on reconnect. A previously verified desk can make one normal navigation through Access for session renewal. Interrupted writes are never replayed. Confirming Sign out clears all open desk views and requests Cloudflare Access logout across applications in the same Access account. Use a trusted browser profile and protect the device and any exported data.
+Sign in from Chrome, then select the install icon or **Install StarRadar** from the browser menu when offered. The manifest requests same-origin credentials. The private app requires a connection. The service worker supplies a generic locked page if navigation fails and handles share drafts in memory. It never caches the shelf or saves pending submissions. Browser selection, filters and read status remain in memory. A failed connection clears the private view. The desk retries reads with backoff and checks again on reconnect. A previously verified desk can make one normal navigation through Access for session renewal. Interrupted writes are never replayed. Confirming Sign out clears all open desk views and requests Cloudflare Access logout across applications in the same Access account. Use a trusted browser profile and protect the device and any exported data.
+
+## Send a link to Inbox
+
+- **Any signed-in browser** can use the **+** button beside Inbox or open the desk root ending in `/#share`. Paste one link, optionally edit the title and choose **Send to Inbox**. Keep remains a separate decision. On another client, return to the desk or reload to see arrivals.
+- **Android and ChromeOS** can offer the installed app as a [Web Share Target](https://web.dev/learn/pwa/os-integration#web_share_target). On Android use Chrome's Install option and check for StarRadar in Settings → Apps. Share a URL to StarRadar, review it and confirm. Registration depends on browser and installation type. If missing, use Copy link and the **+** button. Keep the manifest, icons and every route behind owner access.
+- **Mac, iPhone and iPad** can use the paste flow. An optional personal [Apple Shortcut](https://support.apple.com/guide/shortcuts/apd163eb9f95/ios) receives a single URL through the share sheet, copies it locally and opens a fixed URL ending in `/#share`. Paste and confirm in the signed-in desk. Do not append the link or title to the shortcut destination.
+- **Chrome desktop** can also send the current tab or a link directly with the optional extension below.
+- **Owner agents** can use the local `share_link` tool after an explicit request. The existing read and project scopes have no access to that tool.
+
+The manifest declares a URL-encoded navigation POST to `/share`. The worker extracts a single distinct web link from the supplied fields and discards the surrounding text. It redirects with HTTP 303 to the desk with a random, one-use fragment. The draft expires in memory after one minute or on worker shutdown. An absent or ambiguous draft leaves the form blank. Receiving a form never writes to the shelf. If sign-in interrupts the handoff, share again or paste after signing in. There is no server-side form ingestion, GET mutation or clipboard reader.
+
+The confirmation and extension both call `POST /api/v1/share` from the desk origin with JSON, under the existing owner identity and same-origin checks. The local agent uses the same validation and atomic operation. Supply only a public HTTP or HTTPS link (up to 4,096 characters), optionally with a single-line title (up to 240 characters). Only standard ports, public-style DNS names and simple section fragments are eligible. The checks reject embedded credentials and common secret fields. Review links for other private information. There is no DNS lookup, target retrieval or metadata service. The fallback title and address come from the link itself.
+
+~~~json
+{"url":"https://example.org/reading#results","title":"Reading notes"}
+~~~
+
+The receipt contains the canonical article `id`, shelf `revision` and one `status`. A new link is `created`. Repeats inside the shortest feed window (one hour) are `existing` and do not write. Sharing an older or Kept-only article brings it back as `received` without changing its Keep, note or original metadata. Each URL has one article identity across feeds, shares and published articles. Tracking parameters, trailing slashes and section fragments do not split identity. Explicit deletions return `deleted` and remain suppressed. No share performs Keep, acknowledgment or deletion.
 
 ## Ingestion and storage
 
@@ -51,7 +69,7 @@ Run `catalog.py --shelf "$STARRADAR_SHELF" --input "$INPUT"` to merge an owner-r
 
 Each record supplies plain text `title`, `summary`, `source`, `provenance`, a public HTTPS `url` and `collectedAt`. Dates may use an ISO calendar day, a timestamp with a time zone, or null when unknown. Optional fields include `publishedAt`, `category`, and `discussionUrl`. Only a confirmed save should set `keptAt` to a time-zone-aware timestamp. A confirmed save can also set `inbox` to false and include a `note`. An imported save receipt is remembered per canonical item to respect later removals.
 
-The supplied adapter reads GitHub and AWS announcements, Ubuntu security notices and the official Hacker News API. It checks selected public article links without cookies, article scraping or redirects. A private deployment can supply its own zero-argument collector through `server.serve(collector=...)`. Keep source-specific adapters and their files outside the checkout. The browser cannot supply a URL to the server.
+The supplied adapter reads GitHub and AWS announcements, Ubuntu security notices and the official Hacker News API. It checks selected public article links without cookies, article scraping or redirects. A private deployment can supply its own zero-argument collector through `server.serve(collector=...)`. Keep source-specific adapters and their files outside the checkout. The browser cannot instruct a source adapter to fetch a URL.
 
 The private server maintains one versioned file. Read and write operations prune expired Inbox items after seven days and discard expired undo contents. Deletion markers retain only the canonical ID and deletion timestamp. Responses omit these markers and save receipt indexes. Concurrent writes use revision checks, a file lock and atomic replacement. Protect the file and its backups as private data.
 
@@ -72,11 +90,12 @@ The MCP `tools/list` response supplies the JSON schemas. Inputs are closed objec
 | Tool | Inputs | Result |
 | --- | --- | --- |
 | `publish_entry` | Required `type`, `title`, `summary`, `source`, `url`, `published_at`, `idempotency_key`. Projects require `source_revision`. Messages and articles may include `source_revision` and `thread_id`. | `id` and `status` of `created`, `duplicate` or `suppressed` |
+| `share_link` | Required `url` and optional `title` as above, owner scope only | `id`, `revision` and `status` |
 | `get_entry` | Required `id` of 64 lowercase hex characters | One retained entry or an unavailable error |
 | `list_entries` | Optional `type`, `source`, `thread_id`, `view`, `since`, `limit`, `cursor` | `entries` and `next_cursor` or null |
 | `search_entries` | Required `query` up to 160 characters plus the list filters | Same page format, with literal case-insensitive matching |
 
-A single-line entry has a title of up to 160 characters, summary of 480, source of 80 and HTTPS link of 2048. Use an ISO timestamp with seconds and a zone. The agent supplies a stable key per source (up to 200 characters) and can include a revision (up to 96). Keys and revisions use letters, digits, dots, underscores, colons or hyphens. Submit only approved links without credentials. The server never fetches them.
+For `publish_entry`, a single-line entry has a title of up to 160 characters, summary of 480, source of 80 and HTTPS link of 2048. Use an ISO timestamp with seconds and a zone. The agent supplies a stable key per source (up to 200 characters) and can include a revision (up to 96). Keys and revisions use letters, digits, dots, underscores, colons or hyphens. Submit only approved links without credentials. The server never fetches them.
 
 - A `project_update` requires source `Projects`, a full 40-character lowercase Git SHA as `source_revision`, and key `projects:<child>:<sha>`. Use the exact configured host and `/child/` or `/child/page/` with an optional section fragment. The publisher must verify the page, anchor and release before calling. Distinct revisions can link to the same page.
 - A `message` uses its source and key to identify one update. Retry the original payload. Reusing a message or project key for different content produces a conflict.
@@ -114,11 +133,13 @@ python3 -B panel/build.py desk.example.org "$HOME/StarRadar-SidePanel"
 2. Open StarRadar in that window and complete the usual sign-in. Reload a tab opened before installation once. Keep this tab open.
 3. Select StarRadar from Chrome’s Extensions menu or use **Alt+Shift+S** if available. Pin the toolbar button for easy access.
 
+Right-click a page, a link or the pinned extension icon and choose the StarRadar send action. **Alt+Shift+L** sends the current page when available. These deliberate actions submit the URL only. A badge and panel message show the result. **Paste link** opens the desk form. Reload older clients before sharing HTTP links.
+
 A headline, moving ticker item or **Open original** opens a normal foreground tab. The chevron previews the item in the panel. **Focus** filters priority entries. **View thread** follows linked updates. **Sync** reads the private shelf, while **Refresh** on the full desk checks sources. Keep saves beyond expiry with the existing note intact. Confirm Delete to remove one entry from both views. Undo is available for 30 seconds. Use the desk to edit notes or remove a Keep.
 
 Select **StarRadar** to return to the original desk tab. **Full ticker** requests a separate full-screen Chrome window showing the unmodified desk. Use F11 on Linux to leave full screen or close that window to return. The panel ticker can be paused and follows the system motion preference. Neither ticker is drawn over publisher pages.
 
-The generated manifest scopes site access to the single desk host. An isolated script on the root page makes only same-origin shelf, revision, keep and delete requests through the existing access checks. It cannot choose a different endpoint. No scripts run on publisher pages. No cookies, browsing history, global tabs, scripting or storage permissions are requested. The panel receives no notes or shortcut configuration. Visible panels recheck the server revision every 30 seconds and clear on a failed check, desk disconnect, sign-out signal or loss of connectivity. Reading position is in memory. The browser and visited publishers still handle ordinary navigation and history.
+The generated manifest scopes persistent site access to one desk host. Chrome's `contextMenus` and temporary `activeTab` grant provide explicit send actions. An isolated script on the root page makes only same-origin shelf, revision, keep, delete and share requests through the existing access checks. It cannot choose a different endpoint. No scripts run on publisher pages. No cookies, browsing history, global tabs, scripting or storage permissions are requested. The panel receives no notes or shortcut configuration. Visible panels recheck the server revision every 30 seconds and clear on a failed check, desk disconnect, sign-out signal or loss of connectivity. Reading position is in memory. The browser and visited publishers still handle ordinary navigation and history.
 
 Keep the output private. To uninstall, open `chrome://extensions` and remove StarRadar. This leaves the desk, server-side changes and PWA in place. Revert Developer mode if you enabled it just for this trial.
 

@@ -91,6 +91,95 @@ class ShelfTest(unittest.TestCase):
         self.assertEqual(self.client.post(self.api, json=self.change).status_code, 401)
         self.assertEqual(self.client.head("/").status_code, 401)
 
+    def test_share_requires_owner_and_exact_origin_even_on_a_valid_link(self):
+        url = "/api/v1/share"
+        body = {"url": "https://example.org/guide"}
+        before = self.shelf.read_bytes()
+        for headers, status in [
+            ({}, 401),
+            ({"Origin": self.origin, self.header: self.token(email="guest@example.invalid")}, 401),
+            ({"Origin": self.origin, self.header: self.token(exp=0)}, 401),
+            (self.auth, 403),
+            (self.auth | {"Origin": "null"}, 403),
+            (self.auth | {"Origin": "https://other.example.org"}, 403),
+        ]:
+            r = self.client.post(url, headers=headers, json=body)
+            self.assertEqual(r.status_code, status)
+            self.assertIn("no-store", r.headers["cache-control"])
+        self.assertEqual(self.client.post(url, headers=self.write_auth, data=body).status_code, 415)
+        self.assertEqual(self.client.get(url, headers=self.auth).status_code, 405)
+        self.assertEqual(self.client.post("/share", headers=self.write_auth, data=body).status_code, 405)
+        self.assertEqual(self.shelf.read_bytes(), before)
+
+    def test_share_rejects_unsafe_links_without_echoing_fields(self):
+        url = "/api/v1/share"
+        before = self.shelf.read_bytes()
+        ok = {"url": "https://example.org/page"}
+        bad = [None, 4, {}, ["x"], "https://localhost/", "javascript:alert(1)", "file:///etc",
+               "http://192.168.1.1/", "http://[::1]/", "https://example.org:8443/",
+               "https://example.org\\@example.net/", "https://user:private-marker@example.org/",
+               "https://example.org/?sig=private-marker", "https://example.org/#access_token=value",
+               "https://example.org/#x\nz", "https://thing.lan", "https://intranet.local/",
+               "https://example.org/?a=%3Fcode%3Dprivate-marker", "https://example.org/?%74oken=x",
+               "https://example.org/?x=%0d", "https://example.org/%ZZ", "https://example.org/%00",
+               "https://example.org/" + "b"*4096, "https://example.org/../path"]
+        for obj in [*({"url": raw} for raw in bad), {}, [], ok | {"kept": True}, ok | {"note":"private-marker"},
+                    ok | {"title": 42}, ok | {"title": None}, ok | {"title": "a"*241}, ok | {"title": "a\nb"}]:
+            r = self.client.post(url, headers=self.write_auth, json=obj)
+            self.assertEqual(r.status_code, 400, obj)
+            self.assertNotIn("private-marker", r.text)
+        headers = self.write_auth | {"Content-Type": "application/json"}
+        r = self.client.post(url, headers=headers, content='{"url":"https://example.org","url":"x"}')
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(self.client.post(url, headers=headers, content="x"*65537).status_code, 413)
+        self.assertEqual(self.shelf.read_bytes(), before)
+
+    def test_share_roundtrip_is_one_article_and_one_receipt_across_clients(self):
+        import catalog
+        payload = {"url":"https://EXAMPLE.org:443/guide/?utm_medium=demo&id=7#section",
+                   "title":"<b>Sample</b> & notes"}
+        url = "/api/v1/share"
+        with patch("socket.getaddrinfo", side_effect=AssertionError("unexpected network access")):
+            r = self.client.post(url, headers=self.write_auth, json=payload)
+        identity = catalog.article_id("https://example.org/guide?id=7")
+        receipt = dict(id=identity, revision=4, status="created")
+        self.assertEqual(r.json(), receipt)
+        self.assertIn("no-store", r.headers["cache-control"])
+        data = self.client.get(self.url, headers=self.auth).json()
+        item = data["items"][-1]
+        self.assertEqual(item["url"], "https://example.org/guide/?id=7#section")
+        self.assertTrue(item["inbox"] and not item["keptAt"] and not item["note"])
+        self.assertEqual(item["title"], payload["title"])
+        other = "https://example.org/guide?id=7"
+        self.assertEqual(catalog.share_link(self.shelf, other), dict(receipt, status="existing"))
+        removal = dict(id=identity,revision=4,deleted=True)
+        self.assertEqual(self.client.post(self.delete,headers=self.write_auth,json=removal).status_code,200)
+        self.assertEqual(self.client.post(url, headers=self.write_auth, json=payload).json(),
+                         dict(receipt, status="deleted", revision=5))
+        restored = self.client.post(self.delete, headers=self.write_auth,
+                                    json=dict(removal, revision=5, deleted=False)).json()
+        self.assertEqual(restored["items"][-1],item)
+
+    def test_concurrent_shared_links_preserve_keep_and_note(self):
+        import catalog
+        url = "http://example.org:80/authors/writing"
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            results = list(pool.map(lambda _:catalog.share_link(self.shelf,url), range(12)))
+        self.assertEqual(sum(r["status"] == "created" for r in results),1)
+        self.assertEqual({r["revision"] for r in results},{4})
+        identity = results[0]["id"]
+        server.update_shelf(self.shelf,dict(id=identity,kept=True,note="My note",revision=4))
+        data = server.read_shelf(self.shelf)
+        old = data["items"][-1]
+        old.update(inbox=False, receivedAt=(server.utcnow()-timedelta(days=10)).isoformat())
+        server.write_shelf(self.shelf,data)
+        received = catalog.share_link(self.shelf,url,"New label")
+        self.assertEqual(received,dict(id=identity,status="received",revision=6))
+        item = server.read_shelf(self.shelf)["items"][-1]
+        self.assertTrue(item["inbox"])
+        for field in ("note","title","keptAt","source","url"):
+            self.assertEqual(item[field],old[field])
+
     def test_wrong_identity_or_signature(self):
         for changes in [
             dict(iss="https://another.cloudflareaccess.com"), dict(aud="c" * 64),

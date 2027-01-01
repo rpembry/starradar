@@ -214,8 +214,8 @@ function showStory() {
   const at = rows.indexOf(s);
   const project = s.entryType === "project_update";
   const message = s.entryType === "message";
-  const caption = project ? "Project update" : message ? "Message" : "Summary";
-  const action = project ? "Open update" : message ? "Open link" : "Open original";
+  const caption = s.category === "Link" ? "Shared link" : project ? "Project update" : message ? "Message" : "Summary";
+  const action = s.url.startsWith("http:") ? "Open HTTP link" : project ? "Open update" : message ? "Open link" : "Open original";
   reader.innerHTML = `<article>
     <div class="storyTop">
       <button id="back" class="ghost" aria-label="Back to inbox">${icon("back")}</button>

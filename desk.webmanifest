@@ -9,6 +9,12 @@
   "id": "/",
   "start_url": "./",
   "scope": "./",
+  "share_target": {
+    "action": "./share",
+    "method": "POST",
+    "enctype": "application/x-www-form-urlencoded",
+    "params": {"url": "url", "text": "text", "title": "title"}
+  },
   "icons": [
     {
       "src": "icon-192.png",

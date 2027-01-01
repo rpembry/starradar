@@ -86,6 +86,60 @@ class Entries(unittest.TestCase):
                 self.call(**dict(update(), url=link, type="message", source="Tests"))
         self.assertEqual(before, self.path.read_bytes())
 
+    def test_share_link_rejects_untrusted_fields_and_nonowners(self):
+        url = "https://example.com/optics"
+        before = self.path.read_bytes()
+        for bad in ({}, {"url": None}, {"url": "javascript:void(0)"}, {"url": "file:///etc"},
+                    {"url": url + "?token=example"}, {"url": url + "x" * catalog.SHARE_URL_LIMIT},
+                    {"url": url, "title": "x" * (catalog.SHARE_TITLE_LIMIT + 1)},
+                    {"url": url, "title": "one\ntwo"}, {"url": url, "source": "Projects"},
+                    {"url": url, "kept": True}, {"url": url, "scope": "owner"}):
+            with self.assertRaises(entries.EntryError):
+                self.call("share_link", **bad)
+        with patch.object(os, "getuid", return_value=os.getuid() + 1), self.assertRaises(PermissionError):
+            self.call("share_link", url=url)
+        self.assertEqual(self.path.read_bytes(), before)
+
+    def test_share_link_and_publish_article_use_one_identity(self):
+        link = "https://example.com/optics/article?utm_source=client#details"
+        article = post("article", "article")
+        identity = catalog.article_id(catalog.canonical(article["url"]))
+        shared = self.call("share_link", url=link, title="Shared reading")
+        self.assertEqual(shared, dict(id=identity, status="created", revision=1))
+        self.assertEqual(self.call(**article), dict(id=identity, status="duplicate"))
+        visible, = server.for_browser(server.read_shelf(self.path))["items"]
+        self.assertTrue(visible["sharedAt"])
+        readback = self.call("get_entry", id=identity)
+        for record in (visible, readback):
+            self.assertEqual(record["title"], "Shared reading")
+            self.assertEqual(record["source"], "example.com")
+        self.assertEqual(self.call("share_link", url=article["url"]), dict(shared, status="existing"))
+        server.update_shelf(self.path, dict(id=identity, deleted=True, revision=1))
+        self.assertEqual(self.call("share_link", url=link), dict(id=identity, status="deleted", revision=2))
+        self.assertEqual(self.call(**article), dict(id=identity, status="suppressed"))
+        self.assertFalse(self.call("list_entries")["entries"])
+
+    def test_share_existing_agent_article_keeps_thread_and_private_note(self):
+        tagged = post("other", "article", thread_id="lab")
+        published = self.call(**tagged)
+        data = server.update_shelf(self.path, dict(id=published["id"], revision=1, kept=True, note="Private memo"))
+        data["items"][0]["receivedAt"] = (server.utcnow() - timedelta(days=8)).isoformat()
+        server.write_shelf(self.path, data)
+        self.assertFalse(self.call("list_entries", view="inbox")["entries"])
+        receipt = self.call("share_link", url=tagged["url"], title="Different title")
+        self.assertEqual(receipt, dict(published, status="received", revision=3))
+        visible, = server.for_browser(server.read_shelf(self.path))["items"]
+        self.assertTrue(visible["sharedAt"])
+        self.assertEqual(visible["note"], "Private memo")
+        row, = self.call("list_entries", type="article", view="inbox")["entries"]
+        for record in (visible, row):
+            self.assertEqual(record["title"], tagged["title"])
+            self.assertEqual(record["source"], tagged["source"])
+        self.assertTrue(row["kept"])
+        self.assertNotIn("Private memo", json.dumps(row))
+        self.assertEqual(row["thread_id"], "lab")
+        self.assertEqual(self.call(**tagged), dict(published, status="duplicate"))
+
     def test_recheck_atomic_replacement_and_reject_hard_links(self):
         fd_stat = os.fstat
         replacement = self.path.with_suffix(".next")
@@ -240,9 +294,10 @@ class Protocol(unittest.IsolatedAsyncioTestCase):
                 "--projects-host", HOST, "--shelf", str(self.path)])
             async with stdio_client(params) as (reader, writer), ClientSession(reader, writer) as client:
                 await client.initialize()
-                names = {tool.name for tool in (await client.list_tools()).tools}
-                self.assertEqual(names, {"publish_entry"} if scope == "projects" else
-                                 set(entries.SCHEMAS) - ({"publish_entry"} if scope == "read" else set()))
+                tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+                reads = {"get_entry", "list_entries", "search_entries"}
+                self.assertEqual(set(tools), {"projects": {"publish_entry"}, "read": reads,
+                                             "owner": reads | {"publish_entry", "share_link"}}[scope])
                 receipt = await client.call_tool("publish_entry", update())
                 self.assertEqual(receipt.isError, scope == "read")
                 if scope == "projects":
@@ -267,4 +322,25 @@ class Protocol(unittest.IsolatedAsyncioTestCase):
                         results = page.structuredContent["entries"]
                         self.assertEqual([r["id"] for r in results], [tagged.structuredContent["id"]])
                         self.assertEqual(results[0]["thread_id"], "optics")
-        self.assertEqual(server.read_shelf(self.path)["revision"], 2)
+                link = {"url": "http://example.com/reading", "title": "Workshop reading"}
+                shared = await client.call_tool("share_link", link)
+                if scope != "owner":
+                    self.assertTrue(shared.isError)
+                    continue
+                self.assertFalse(tools["share_link"].annotations.readOnlyHint)
+                self.assertFalse(shared.isError)
+                result = shared.structuredContent
+                self.assertEqual(result, dict(id=result["id"], status="created", revision=3))
+                retry = await client.call_tool("share_link", {"url": link["url"]})
+                self.assertEqual(retry.structuredContent, dict(result, status="existing"))
+                readback = await client.call_tool("get_entry", {"id": result["id"]})
+                matches = await client.call_tool("search_entries", {"query": "Workshop", "view": "inbox"})
+                self.assertEqual(matches.structuredContent["entries"], [readback.structuredContent])
+                self.assertEqual(readback.structuredContent["title"], link["title"])
+                self.assertEqual(readback.structuredContent["source"], "example.com")
+                self.assertEqual(readback.structuredContent["url"], link["url"])
+                self.assertFalse(readback.structuredContent["kept"])
+                bad = await client.call_tool("share_link", {"url": link["url"] + "?secret=private-marker"})
+                self.assertTrue(bad.isError)
+                self.assertNotIn("private-marker", str(bad))
+        self.assertEqual(server.read_shelf(self.path)["revision"], 3)

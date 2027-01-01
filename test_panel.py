@@ -12,7 +12,11 @@ class PanelTest(unittest.TestCase):
         cfg = manifest("desk.example.org")
         self.assertEqual(cfg["manifest_version"], 3)
         self.assertEqual(cfg["incognito"], "not_allowed")
-        self.assertEqual(cfg["permissions"], ["sidePanel"])
+        self.assertEqual(cfg["permissions"], ["sidePanel", "activeTab", "contextMenus"])
+        self.assertEqual(cfg["version"], "0.2.0")
+        self.assertEqual(cfg["commands"]["_execute_action"]["suggested_key"]["default"], "Alt+Shift+S")
+        self.assertEqual(cfg["commands"]["send-page"]["suggested_key"]["default"], "Alt+Shift+L")
+        self.assertFalse(cfg["commands"]["send-page"].get("global"))
         self.assertEqual(cfg["host_permissions"], ["https://desk.example.org/*"])
         self.assertEqual(cfg["content_scripts"], [
             {"matches": ["https://desk.example.org/"], "js": ["bridge.js"], "world": "ISOLATED"}
@@ -34,7 +38,7 @@ class PanelTest(unittest.TestCase):
             self.assertEqual(out.stat().st_mode & 0o077, 0)
             self.assertEqual({p.name for p in out.iterdir()}, {
                 "manifest.json", "panel.js", "panel.html", "panel.css", "worker.js",
-                "bridge.js", "radar.svg", "art.js", "icon-192.png"
+                "bridge.js", "links.js", "radar.svg", "art.js", "icon-192.png"
             })
             self.assertEqual(version, json.loads((out / "manifest.json").read_text())["version_name"])
             self.assertEqual(version, build(manifest("other.example.org"), Path(tmp) / "second"))

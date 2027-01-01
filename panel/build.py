@@ -6,9 +6,9 @@ from pathlib import Path
 import re
 
 HERE = Path(__file__).resolve().parent
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 FILES = ["panel.html", "panel.css", "panel.js", "bridge.js", "worker.js"]
-SHARED = ["art.js", "radar.svg", "icon-192.png"]
+SHARED = ["links.js", "art.js", "radar.svg", "icon-192.png"]
 
 
 def manifest(host):
@@ -22,13 +22,17 @@ def manifest(host):
     return {
         "manifest_version": 3, "minimum_chrome_version": "116",
         "name": "StarRadar", "version": VERSION,
-        "description": "Read a private StarRadar shelf alongside regular Chrome tabs.",
+        "description": "Read a private StarRadar shelf and send individual links to Inbox.",
         "icons": {"192": "icon-192.png"},
         "action": {"default_title": "Toggle StarRadar"},
-        "commands": {"_execute_action": {"suggested_key": {"default": "Alt+Shift+S"}}},
+        "commands": {
+            "_execute_action": {"suggested_key": {"default": "Alt+Shift+S"}},
+            "send-page": {"suggested_key": {"default": "Alt+Shift+L"},
+                          "description": "Send this page to StarRadar Inbox"},
+        },
         "side_panel": {"default_path": "panel.html"},
         "background": {"service_worker": "worker.js"},
-        "permissions": ["sidePanel"], "incognito": "not_allowed",
+        "permissions": ["sidePanel", "activeTab", "contextMenus"], "incognito": "not_allowed",
         "host_permissions": [root + "*"],
         "content_scripts": [{"matches": [root], "js": ["bridge.js"], "world": "ISOLATED"}],
         "content_security_policy": {

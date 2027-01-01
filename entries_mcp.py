@@ -62,9 +62,16 @@ PUBLISH = schema({
 }, "type", "title", "summary", "source", "url", "published_at", "idempotency_key")
 SCHEMAS = {
     "publish_entry": PUBLISH,
+    "share_link": schema({"url": text(catalog.SHARE_URL_LIMIT), "title": text(catalog.SHARE_TITLE_LIMIT)}, "url"),
     "get_entry": schema({"id": ID}, "id"),
     "list_entries": schema(FILTERS),
     "search_entries": schema({**FILTERS, "query": text(160)}, "query"),
+}
+READ_TOOLS = ("get_entry", "list_entries", "search_entries")
+TOOLS_BY_SCOPE = {
+    "owner": tuple(SCHEMAS),
+    "read": READ_TOOLS,
+    "projects": ("publish_entry",),
 }
 DESCRIPTIONS = {
     "publish_entry": (
@@ -72,6 +79,11 @@ DESCRIPTIONS = {
         "Reuse the same key on retry. Messages and articles may set a stable thread_id within a source. "
         "For verified project releases use source Projects, full Git source_revision and "
         "projects:<slug>:<sha>. Omit thread_id, which is the project slug. Never publish a draft."
+    ),
+    "share_link": (
+        "Send one explicitly requested HTTP(S) link to Inbox, optionally with a plain-text title. "
+        "Never send credentials or browsing history. No page is fetched. Repeated shares use the "
+        "same article ID and respect deletions. Use publish_entry for project releases."
     ),
     "get_entry": "Read one retained entry by ID. Personal notes are excluded. Does not mark read.",
     "list_entries": "Newest retained entries first. Combine source and exact thread_id for one thread. "
@@ -239,9 +251,7 @@ def browse(path, name, args, host):
 
 def invoke(path, host, scope, name, args):
     authorize(path)
-    if (scope not in {"owner", "read", "projects"} or name not in SCHEMAS
-            or (scope == "projects" and name != "publish_entry")
-            or (scope == "read" and name == "publish_entry")):
+    if name not in TOOLS_BY_SCOPE.get(scope, ()):
         raise EntryError("Tool unavailable.")
     if not Draft202012Validator(SCHEMAS[name]).is_valid(args):
         raise EntryError("Check the tool's required fields and limits.")
@@ -252,6 +262,11 @@ def invoke(path, host, scope, name, args):
         if scope == "projects" and args["type"] != "project_update":
             raise EntryError("Only project releases are allowed.")
         return publish(path, args, host)
+    if name == "share_link":
+        try:
+            return catalog.share_link(path, args["url"], args.get("title"))
+        except ValueError:
+            raise EntryError("Check the HTTP(S) link and title. Never share credentials.") from None
     return browse(path, name, args, host)
 
 
@@ -260,10 +275,10 @@ async def run(path, host, scope):
 
     @app.list_tools()
     async def tools():
-        names = {"projects": ["publish_entry"], "read": list(SCHEMAS)[1:], "owner": list(SCHEMAS)}[scope]
         return [types.Tool(name=k, description=DESCRIPTIONS[k], inputSchema=SCHEMAS[k],
-                           annotations=types.ToolAnnotations(readOnlyHint=k != "publish_entry",
-                               destructiveHint=False, idempotentHint=True, openWorldHint=False)) for k in names]
+                           annotations=types.ToolAnnotations(readOnlyHint=k in READ_TOOLS,
+                               destructiveHint=False, idempotentHint=True, openWorldHint=False))
+                for k in TOOLS_BY_SCOPE[scope]]
 
     @app.call_tool(validate_input=False)
     async def call(name, arguments):
